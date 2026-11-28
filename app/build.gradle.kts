@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -13,7 +12,9 @@ val appBuild = providers.gradleProperty("appBuild").map { it.toInt() }.getOrElse
 
 android {
     namespace = "com.healthstats.app"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.healthstats.app"
@@ -21,7 +22,6 @@ android {
         targetSdk = 35
         versionCode = appBuild
         versionName = appVersion
-        androidResources.localeFilters += listOf("en", "fr")
     }
 
     // Same key on every build, so a new APK installs over the old one.

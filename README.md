@@ -5,7 +5,7 @@ all workouts, GPS maps, heart rate, steps, sleep and body metrics.
 
 - minSdk 26, targetSdk 35, compileSdk 36
 - Build: push to GitHub, the **Build APK** workflow gives you the APK in "Artifacts"
-- Local build: `gradle assembleDebug` (Gradle 8.11.1, JDK 17) or open in Android Studio
+- Local build: `gradle assembleDebug` (Gradle 9.8.2, JDK 17, AGP 9.5.1, Kotlin 2.4.21) or open in Android Studio
 - Release: push a tag `v1.0.0` -> **Release** workflow publishes the APK
 - Signature: `app/debug.keystore` is committed on purpose, so each build installs over the last one
 

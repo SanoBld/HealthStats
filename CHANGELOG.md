@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.3
+- Toolchain for Material3 1.5.0 / Compose 1.12: AGP 9.5.1 (Kotlin built in), Gradle 9.8.2, Kotlin 2.4.21, compileSdk 37.1. targetSdk stays 35.
+
 ## 1.5.2
 - Fix build: Material3 1.5.0 (first stable release with the public Expressive APIs) and Compose 1.12.1 pinned explicitly (no BOM).
 - Own bold text styles instead of the Emphasized ones; shape conversion called from composition; top bar without scroll behavior.
