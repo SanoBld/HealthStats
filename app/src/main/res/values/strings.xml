@@ -219,4 +219,6 @@ Heart drift compares the second half of the workout to the first. Under 5 % mean
     <string name="dt_power">Power</string>
     <string name="dt_history">Full history</string>
     <string name="set_full_resync">Full resync</string>
+    <string name="set_pure_black">Pure black (AMOLED)</string>
+    <string name="set_haptics">Haptic feedback</string>
 </resources>

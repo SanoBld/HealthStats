@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1
+- Fix build: Material3 pinned to 1.4.0 (the Compose BOM brought 1.3.x, without the Expressive APIs).
+- Metrolist-inspired style: colors glide between themes (expressive motion), pure black (AMOLED) option, haptic feedback on switches, tabs, cards and buttons, switch with check/cross thumb, emphasized typography, 16-32 dp shapes, connected list items (20/4 dp, 3 dp gap).
+
 ## 1.5.0
 - Official Material 3 Expressive APIs (Compose Material3 1.4.0, Kotlin 2.2.20): wavy circular loader around the morphing-shapes loader, connected toggle buttons, wavy linear progress, MaterialShapes for sport icons, expressive motion scheme.
 - Classic Material You navigation bar again (replaces the floating bar); tabs slide in the direction of the tab.

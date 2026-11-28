@@ -54,8 +54,8 @@ fun ExplainedCard(
     ) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                if (value != null) Text(value, style = MaterialTheme.typography.titleLarge)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
+                if (value != null) Text(value, style = MaterialTheme.typography.titleLargeEmphasized)
                 IconButton(onClick = { open = !open }) {
                     Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Info, stringResource(R.string.info))
                 }

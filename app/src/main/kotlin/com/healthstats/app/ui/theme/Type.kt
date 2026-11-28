@@ -31,4 +31,11 @@ val AppTypography = Typography(
     labelLarge = base.labelLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
     labelMedium = base.labelMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
     labelSmall = base.labelSmall.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
+    // Emphasized styles of Material 3 Expressive: same font, heavier
+    displaySmallEmphasized = base.displaySmallEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+    headlineLargeEmphasized = base.headlineLargeEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+    headlineMediumEmphasized = base.headlineMediumEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+    headlineSmallEmphasized = base.headlineSmallEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+    titleLargeEmphasized = base.titleLargeEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
+    titleMediumEmphasized = base.titleMediumEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
 )

@@ -66,7 +66,7 @@ fun WorkoutRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     w.title.ifEmpty { sport.name },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -113,7 +113,7 @@ fun StepsRing(steps: Int, goal: Int, modifier: Modifier = Modifier) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(fmtInt(shownSteps), style = MaterialTheme.typography.headlineLarge)
+            Text(fmtInt(shownSteps), style = MaterialTheme.typography.headlineLargeEmphasized)
             Text(
                 "${(target * 100).toInt()} %",
                 style = MaterialTheme.typography.labelMedium,

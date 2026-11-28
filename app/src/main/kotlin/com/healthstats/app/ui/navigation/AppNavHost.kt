@@ -75,6 +75,7 @@ import com.healthstats.app.ui.screens.onboarding.OnboardingScreen
 import com.healthstats.app.ui.screens.settings.SettingsScreen
 import com.healthstats.app.ui.screens.sport.SportScreen
 import com.healthstats.app.ui.components.isWide
+import com.healthstats.app.ui.components.rememberHaptics
 import com.healthstats.app.ui.theme.NavMillis
 import com.healthstats.app.util.openHealthConnect
 import com.healthstats.app.util.openHealthConnectStore
@@ -118,6 +119,7 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
     val route = entry?.destination?.route
     val showBar = Tabs.any { it.route == route }
     val wide = isWide()
+    val haptics = rememberHaptics()
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -132,6 +134,7 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = {
+                                haptics.tick()
                                 nav.navigate(tab.route) {
                                     popUpTo(Routes.Home) { saveState = true }
                                     launchSingleTop = true

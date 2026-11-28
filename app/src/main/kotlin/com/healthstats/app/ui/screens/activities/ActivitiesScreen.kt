@@ -78,7 +78,7 @@ fun ActivitiesScreen(settings: AppSettings, health: HealthState, onOpenWorkout: 
         LazyColumn(
             Modifier.padding(inner),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             item {
                 OutlinedTextField(

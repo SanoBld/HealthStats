@@ -49,6 +49,7 @@ import com.healthstats.app.data.local.ThemeMode
 import com.healthstats.app.ui.components.BigPillButton
 import com.healthstats.app.ui.components.ConnectedButtonGroup
 import com.healthstats.app.ui.components.DateField
+import com.healthstats.app.ui.components.ExpressiveSwitch
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.SyncAction
 import androidx.compose.material.icons.Icons
@@ -82,7 +83,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = onChange)
+        ExpressiveSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
@@ -158,7 +159,9 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
                 { vm.set(Keys.THEME, it.ordinal) },
             )
             SwitchRow(stringResource(R.string.set_dynamic), settings.dynamicColor) { vm.set(Keys.DYNAMIC, it) }
+            SwitchRow(stringResource(R.string.set_pure_black), settings.pureBlack) { vm.set(Keys.PURE_BLACK, it) }
             SwitchRow(stringResource(R.string.set_sport_colors), settings.sportColors) { vm.set(Keys.SPORT_COLORS, it) }
+            SwitchRow(stringResource(R.string.set_haptics), settings.haptics) { vm.set(Keys.HAPTICS, it) }
             Column(Modifier.fillMaxWidth().clickable { openLanguageSettings(ctx) }) {
                 Text(stringResource(R.string.set_language), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.set_language_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

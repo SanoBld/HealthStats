@@ -15,11 +15,11 @@ import kotlin.math.sin
 
 /** Very round shapes, same family everywhere (Material 3 Expressive look). */
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(18.dp),
-    medium = RoundedCornerShape(26.dp),
-    large = RoundedCornerShape(34.dp),
-    extraLarge = RoundedCornerShape(44.dp),
+    extraSmall = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 /** A circle with soft bumps, like the "cookie" shapes of Material 3 Expressive. */
@@ -44,8 +44,8 @@ class CookieShape(private val lobes: Int = 8, private val depth: Float = 0.07f) 
 
 /** Connected list look: big corners at the start and end of a group, small corners between items. */
 fun groupedShape(index: Int, count: Int): Shape {
-    val big = 30.dp
-    val small = 8.dp
+    val big = 20.dp
+    val small = 4.dp
     val first = index == 0
     val last = index == count - 1
     return RoundedCornerShape(

@@ -20,6 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ToggleButton
@@ -75,13 +80,14 @@ import kotlinx.coroutines.delay
 /** Clickable that shrinks a little while pressed, with a bouncy spring. */
 @Composable
 fun Modifier.springClick(shape: Shape, onClick: () -> Unit): Modifier {
+    val haptics = rememberHaptics()
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.95f else 1f, animationSpec = spatialSpring(), label = "press")
     return this
         .graphicsLayer { scaleX = s; scaleY = s }
         .clip(shape)
-        .clickable(interactionSource = src, indication = LocalIndication.current, onClick = onClick)
+        .clickable(interactionSource = src, indication = LocalIndication.current, onClick = { haptics.tick(); onClick() })
 }
 
 /** Fades and slides the item in, one after the other ([index] * 50 ms later). */
@@ -114,7 +120,7 @@ fun AppScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
                 },
@@ -146,6 +152,7 @@ fun <T> ConnectedButtonGroup(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -153,7 +160,7 @@ fun <T> ConnectedButtonGroup(
         options.forEachIndexed { i, (value, label) ->
             ToggleButton(
                 checked = value == selected,
-                onCheckedChange = { onSelect(value) },
+                onCheckedChange = { haptics.toggle(true); onSelect(value) },
                 shapes = when (i) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -190,12 +197,31 @@ fun BigPillButton(
     enabled: Boolean = true,
     tonal: Boolean = false,
 ) {
+    val haptics = rememberHaptics()
     Button(
-        onClick = onClick,
+        onClick = { haptics.confirm(); onClick() },
         modifier = modifier.height(56.dp),
         enabled = enabled,
         shape = CircleShape,
         contentPadding = PaddingValues(horizontal = 28.dp),
         colors = if (tonal) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors(),
     ) { Text(text, style = MaterialTheme.typography.titleMedium) }
+}
+
+/** Switch with a check / cross in the thumb and a haptic tick (Material 3 Expressive look). */
+@Composable
+fun ExpressiveSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    Switch(
+        checked = checked,
+        onCheckedChange = { haptics.toggle(it); onCheckedChange(it) },
+        modifier = modifier,
+        thumbContent = {
+            Icon(
+                if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+                contentDescription = null,
+                modifier = Modifier.size(SwitchDefaults.IconSize),
+            )
+        },
+    )
 }

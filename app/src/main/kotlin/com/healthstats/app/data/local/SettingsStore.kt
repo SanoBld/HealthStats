@@ -26,6 +26,8 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = true,
     val sportColors: Boolean = true,
+    val pureBlack: Boolean = false, // dark theme with real black (AMOLED)
+    val haptics: Boolean = true,
     val intervalsId: String = "0",
     val intervalsKey: String = "",
 )
@@ -42,6 +44,8 @@ class SettingsStore(private val ctx: Context) {
         val THEME = intPreferencesKey("theme")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
         val SPORT_COLORS = booleanPreferencesKey("sport_colors")
+        val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val HAPTICS = booleanPreferencesKey("haptics")
         val INTERVALS_ID = stringPreferencesKey("intervals_id")
         val INTERVALS_KEY = stringPreferencesKey("intervals_key")
     }
@@ -60,6 +64,8 @@ class SettingsStore(private val ctx: Context) {
                 theme = ThemeMode.entries.getOrElse(p[Keys.THEME] ?: 0) { ThemeMode.System },
                 dynamicColor = p[Keys.DYNAMIC] ?: d.dynamicColor,
                 sportColors = p[Keys.SPORT_COLORS] ?: d.sportColors,
+                pureBlack = p[Keys.PURE_BLACK] ?: d.pureBlack,
+                haptics = p[Keys.HAPTICS] ?: d.haptics,
                 intervalsId = p[Keys.INTERVALS_ID] ?: d.intervalsId,
                 intervalsKey = p[Keys.INTERVALS_KEY] ?: d.intervalsKey,
             )
