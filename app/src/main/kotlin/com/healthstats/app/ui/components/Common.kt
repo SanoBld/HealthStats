@@ -92,7 +92,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: 
 fun SportBadge(sport: SportInfo, colored: Boolean, size: Dp = 48.dp, modifier: Modifier = Modifier, spin: Boolean = false) {
     val fg = if (colored) sport.color else MaterialTheme.colorScheme.onPrimaryContainer
     val bg = if (colored) sport.color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer
-    val shape = remember(sport) { SportShapes[sport.fr.length % SportShapes.size].toShape() }
+    val shape = SportShapes[sport.fr.length % SportShapes.size].toShape()
     val rot = if (spin) {
         val t = rememberInfiniteTransition(label = "badge")
         val r by t.animateFloat(0f, 360f, infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "rot")

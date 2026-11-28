@@ -1,5 +1,7 @@
 package com.healthstats.app.ui.components
 
+import com.healthstats.app.ui.theme.strongTitleMedium
+import com.healthstats.app.ui.theme.strongHeadlineLarge
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -66,7 +68,7 @@ fun WorkoutRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     w.title.ifEmpty { sport.name },
-                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    style = MaterialTheme.typography.strongTitleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -113,7 +115,7 @@ fun StepsRing(steps: Int, goal: Int, modifier: Modifier = Modifier) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(fmtInt(shownSteps), style = MaterialTheme.typography.headlineLargeEmphasized)
+            Text(fmtInt(shownSteps), style = MaterialTheme.typography.strongHeadlineLarge)
             Text(
                 "${(target * 100).toInt()} %",
                 style = MaterialTheme.typography.labelMedium,

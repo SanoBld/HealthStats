@@ -1,6 +1,7 @@
 package com.healthstats.app.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -31,11 +32,11 @@ val AppTypography = Typography(
     labelLarge = base.labelLarge.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
     labelMedium = base.labelMedium.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
     labelSmall = base.labelSmall.copy(fontFamily = AppFont, fontWeight = FontWeight.Medium),
-    // Emphasized styles of Material 3 Expressive: same font, heavier
-    displaySmallEmphasized = base.displaySmallEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-    headlineLargeEmphasized = base.headlineLargeEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-    headlineMediumEmphasized = base.headlineMediumEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-    headlineSmallEmphasized = base.headlineSmallEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-    titleLargeEmphasized = base.titleLargeEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
-    titleMediumEmphasized = base.titleMediumEmphasized.copy(fontFamily = AppFont, fontWeight = FontWeight.Bold),
 )
+
+/** Heavier styles for titles and big numbers (same idea as Material 3 "emphasized" styles). */
+val Typography.strongDisplaySmall: TextStyle get() = displaySmall.copy(fontWeight = FontWeight.Bold)
+val Typography.strongHeadlineLarge: TextStyle get() = headlineLarge.copy(fontWeight = FontWeight.Bold)
+val Typography.strongHeadlineSmall: TextStyle get() = headlineSmall.copy(fontWeight = FontWeight.Bold)
+val Typography.strongTitleLarge: TextStyle get() = titleLarge.copy(fontWeight = FontWeight.Bold)
+val Typography.strongTitleMedium: TextStyle get() = titleMedium.copy(fontWeight = FontWeight.Bold)

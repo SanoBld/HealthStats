@@ -1,5 +1,6 @@
 package com.healthstats.app.ui.components
 
+import com.healthstats.app.ui.theme.strongTitleLarge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,8 +55,8 @@ fun ExplainedCard(
     ) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
-                if (value != null) Text(value, style = MaterialTheme.typography.titleLargeEmphasized)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.strongTitleLarge)
+                if (value != null) Text(value, style = MaterialTheme.typography.strongTitleLarge)
                 IconButton(onClick = { open = !open }) {
                     Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Info, stringResource(R.string.info))
                 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+- Fix build: Material3 1.5.0 (first stable release with the public Expressive APIs) and Compose 1.12.1 pinned explicitly (no BOM).
+- Own bold text styles instead of the Emphasized ones; shape conversion called from composition; top bar without scroll behavior.
+
 ## 1.5.1
 - Fix build: Material3 pinned to 1.4.0 (the Compose BOM brought 1.3.x, without the Expressive APIs).
 - Metrolist-inspired style: colors glide between themes (expressive motion), pure black (AMOLED) option, haptic feedback on switches, tabs, cards and buttons, switch with check/cross thumb, emphasized typography, 16-32 dp shapes, connected list items (20/4 dp, 3 dp gap).
