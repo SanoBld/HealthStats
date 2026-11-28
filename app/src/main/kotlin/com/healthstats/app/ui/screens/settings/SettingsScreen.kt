@@ -170,6 +170,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
                 BigPillButton(stringResource(R.string.sync_now), { vm.sync() }, enabled = !health.syncing)
             }
             TextButton(onClick = onConnect) { Text(stringResource(R.string.hc_allow)) }
+            if (health.permitted) TextButton(onClick = { vm.fullResync() }, enabled = !health.syncing) { Text(stringResource(R.string.set_full_resync)) }
             TextButton(onClick = { openHealthConnect(ctx) }) { Text(stringResource(R.string.set_open_hc)) }
             TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.set_clear_cache)) }
         }

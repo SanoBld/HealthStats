@@ -332,11 +332,12 @@ class HealthConnectManager(private val ctx: Context) {
     }
 
     /** Sleep (60 days), resting heart rate, weight, HRV, oxygen, VO2 max and daily heart rate. Each part fails alone. */
-    suspend fun metrics(): BodyMetrics {
+    suspend fun metrics(sinceMs: Long? = null): BodyMetrics {
         val now = System.currentTimeMillis()
         val day = 86_400_000L
-        val f60 = clampStart(now - 60 * day)
-        val f365 = clampStart(now - 365 * day)
+        // A full import reads long windows, an incremental sync only the days since the last sync
+        val f60 = clampStart(sinceMs ?: (now - 60 * day))
+        val f365 = clampStart(sinceMs ?: (now - 365 * day))
         val sleep = safe { sleepNights(f60, now) } ?: emptyList()
         val rhr = safe { records(RestingHeartRateRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.beatsPerMinute.toDouble()) } } ?: emptyList()
         val weight = safe { records(WeightRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.weight.inKilograms) } } ?: emptyList()
@@ -345,7 +346,7 @@ class HealthConnectManager(private val ctx: Context) {
         val vo2 = safe { records(Vo2MaxRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.vo2MillilitersPerMinuteKilogram) } } ?: emptyList()
         val hrDays = safe {
             val zone = ZoneId.systemDefault()
-            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampStart(now - 30 * day)), zone).toLocalDate().atStartOfDay()
+            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampStart(sinceMs ?: (now - 30 * day))), zone).toLocalDate().atStartOfDay()
             val to = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone).toLocalDate().plusDays(1).atStartOfDay()
             client.aggregateGroupByPeriod(
                 AggregateGroupByPeriodRequest(

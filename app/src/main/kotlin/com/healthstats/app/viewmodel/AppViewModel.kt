@@ -52,6 +52,9 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     fun sync() = c.repository.sync()
 
+    /** Read everything again (instead of only what is new). */
+    fun fullResync() = c.repository.fullResync()
+
     /** Checks Health Connect, then tells the screen what to do next. */
     fun checkHealthConnect(result: (HcStatus) -> Unit) {
         viewModelScope.launch {

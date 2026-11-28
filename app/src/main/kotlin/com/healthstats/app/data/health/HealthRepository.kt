@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -68,6 +70,7 @@ class HealthRepository(
     private var raw: List<Workout> = emptyList()
     private val routes = ConcurrentHashMap<String, List<RoutePoint>>()
     private val running = AtomicBoolean(false) // only one sync at a time
+    @Volatile private var fullSyncAt = 0L
 
     private fun setRaw(f: (List<Workout>) -> List<Workout>) = synchronized(rawLock) {
         raw = f(raw)
@@ -82,6 +85,7 @@ class HealthRepository(
         try {
             cache.load()?.let { c ->
                 setRaw { c.workouts }
+                fullSyncAt = c.fullSyncAt
                 _state.update { it.copy(days = c.days, lastSync = c.lastSync, metrics = c.metrics) }
             }
             refreshStatus()
@@ -131,15 +135,45 @@ class HealthRepository(
         _state.update { it.copy(progress = p.coerceIn(0f, 1f), loadingStage = if (stage >= 0) stage else it.loadingStage) }
     }
 
+    /** Forget the "last full import" date: the next sync reads everything again. */
+    fun fullResync() {
+        fullSyncAt = 0L
+        sync()
+    }
+
+    private fun mergeMetrics(old: BodyMetrics, n: BodyMetrics, since: Long): BodyMetrics {
+        // Keep what is older than the window, replace the window with the new reading
+        fun series(o: List<TimedValue>, nw: List<TimedValue>) = (o.filter { it.time < since } + nw).sortedBy { it.time }
+        val sinceDay = Instant.ofEpochMilli(since).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        return BodyMetrics(
+            sleep = (old.sleep.filter { it.endMs < since } + n.sleep).sortedBy { it.endMs },
+            restingHr = series(old.restingHr, n.restingHr),
+            weight = series(old.weight, n.weight),
+            hrv = series(old.hrv, n.hrv),
+            spo2 = series(old.spo2, n.spo2),
+            vo2 = series(old.vo2, n.vo2),
+            hrDays = (old.hrDays.filter { it.epochDay < sinceDay } + n.hrDays).sortedBy { it.epochDay },
+        )
+    }
+
+    /**
+     * First sync (or every 14 days): read everything and save it.
+     * Other syncs: read only what happened since the last sync (3 days of overlap) and merge it into the saved data.
+     */
     private suspend fun runSync() {
         _state.update { it.copy(loading = true, loadingStage = 1, progress = 0.02f, error = null, statsDone = 0, statsTotal = 0) }
         val now = System.currentTimeMillis()
+        val prev = _state.value
+        val incremental = prev.lastSync > 0 && fullSyncAt > 0 && now - fullSyncAt < 14 * DAY_MS &&
+            synchronized(rawLock) { raw.isNotEmpty() }
+        val since = if (incremental) prev.lastSync - 3 * DAY_MS else 0L
         try {
-            // 1) All workouts, no stats yet: the list shows up at once (0 - 20 %)
-            val sessions = withTimeout(90_000) { hc.sessions(0L, now) }
+            // 1) Workouts, no stats yet: the list shows up at once (0 - 20 %)
+            val sessions = withTimeout(90_000) { hc.sessions(since, now) }
             val old = synchronized(rawLock) { raw.associateBy { it.id } }
-            setRaw {
-                sessions.map { n ->
+            setRaw { list ->
+                val keep = if (incremental) list.filter { it.end < since } else emptyList()
+                keep + sessions.map { n ->
                     val o = old[n.id]
                     if (o != null && o.statsDone && o.start == n.start && o.end == n.end) {
                         n.copy(distanceM = o.distanceM, kcal = o.kcal, steps = o.steps, hrAvg = o.hrAvg, hrMax = o.hrMax, hrMin = o.hrMin, statsDone = true)
@@ -149,20 +183,29 @@ class HealthRepository(
             progress(0.2f, 2)
 
             // 2) Daily totals: steps, distance, calories (20 - 50 %)
-            val earliest = sessions.minOfOrNull { it.start } ?: now
-            val from = maxOf(now - 5 * 365 * DAY_MS, minOf(earliest, now - 365 * DAY_MS))
-            val days = withTimeoutOrNull(180_000) { hc.daily(from, now) { f -> progress(0.2f + 0.3f * f) } } ?: emptyList()
-            _state.update { it.copy(days = days.sortedBy { d -> d.epochDay }, lastSync = now) }
+            val earliest = synchronized(rawLock) { raw.minOfOrNull { it.start } } ?: now
+            val from = if (incremental) since else maxOf(now - 5 * 365 * DAY_MS, minOf(earliest, now - 365 * DAY_MS))
+            val fresh = withTimeoutOrNull(180_000) { hc.daily(from, now) { f -> progress(0.2f + 0.3f * f) } } ?: emptyList()
+            val fromDay = Instant.ofEpochMilli(from).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+            val merged = when {
+                fresh.isEmpty() -> prev.days // never wipe saved data when a read fails
+                incremental -> prev.days.filter { it.epochDay < fromDay } + fresh
+                else -> fresh
+            }
+            _state.update { it.copy(days = merged.sortedBy { d -> d.epochDay }, lastSync = now) }
             progress(0.5f, 3)
 
             // 3) Sleep, resting heart rate, weight, HRV, oxygen, VO2 max (50 - 60 %)
-            val metrics = withTimeoutOrNull(90_000) { hc.metrics() }
-            if (metrics != null) _state.update { it.copy(metrics = metrics) }
+            val metrics = withTimeoutOrNull(90_000) { hc.metrics(if (incremental) since else null) }
+            if (metrics != null) {
+                _state.update { it.copy(metrics = if (incremental) mergeMetrics(it.metrics, metrics, since) else metrics) }
+            }
             _state.update { it.copy(loading = false) }
             progress(0.6f)
+            if (!incremental) fullSyncAt = now
             persist()
 
-            // 4) Stats of each workout, newest first, in the background (60 - 100 %)
+            // 4) Stats of each new workout, newest first, in the background (60 - 100 %)
             enrich()
             persist()
             progress(1f)
@@ -196,7 +239,7 @@ class HealthRepository(
     private suspend fun persist() {
         val s = _state.value
         val list = synchronized(rawLock) { raw }
-        cache.save(CacheData(list, s.days, s.lastSync, s.metrics))
+        cache.save(CacheData(list, s.days, s.lastSync, s.metrics, fullSyncAt))
     }
 
     // ---- Detail screen helpers ----
@@ -235,6 +278,7 @@ class HealthRepository(
 
     suspend fun clearCache() {
         cache.clear()
+        fullSyncAt = 0L
         synchronized(rawLock) { raw = emptyList() }
         routes.clear()
         _state.update { it.copy(workouts = emptyList(), days = emptyList(), metrics = BodyMetrics(), lastSync = 0L, error = null) }

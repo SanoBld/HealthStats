@@ -20,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ToggleButton
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.geometry.Offset
@@ -132,8 +136,8 @@ fun AppScreen(
 }
 
 /**
- * Connected button group (Material 3 Expressive look): segments touching each other,
- * the selected one turns into a full pill and the others keep small corners.
+ * Connected button group (official Material 3 Expressive ToggleButtons): segments touch each other
+ * and the selected one morphs into a pill.
  */
 @Composable
 fun <T> ConnectedButtonGroup(
@@ -142,33 +146,25 @@ fun <T> ConnectedButtonGroup(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
         options.forEachIndexed { i, (value, label) ->
-            val on = value == selected
-            val start by animateDpAsState(if (on || i == 0) 28.dp else 8.dp, animationSpec = spatialSpring(), label = "start")
-            val end by animateDpAsState(if (on || i == options.lastIndex) 28.dp else 8.dp, animationSpec = spatialSpring(), label = "end")
-            val bg by animateColorAsState(
-                if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                animationSpec = effectsSpring(), label = "bg",
-            )
-            val shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
-            Box(
-                Modifier.height(48.dp).springClick(shape) { onSelect(value) }.background(bg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    Modifier.padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
+            ToggleButton(
+                checked = value == selected,
+                onCheckedChange = { onSelect(value) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) { Text(label, maxLines = 1) }
         }
     }
 }
 
-/** A wavy progress bar that moves, with a flat track after the progress (like the wavy slider of Material 3 Expressive). */
+/** Official wavy linear progress bar (value 0..1). */
 @Composable
 fun WavyProgress(
     progress: Float,
@@ -176,32 +172,13 @@ fun WavyProgress(
     color: Color = MaterialTheme.colorScheme.primary,
     track: Color = LocalContentColor.current.copy(alpha = 0.15f),
 ) {
-    val t = rememberInfiniteTransition(label = "wavy")
-    val phase by t.animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
-        label = "phase",
-    )
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), animationSpec = spatialSpring(), label = "wavyProgress")
-    Canvas(modifier.fillMaxWidth().height(22.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = 6.dp.toPx()
-        val amp = 4.dp.toPx()
-        val len = 30.dp.toPx()
-        val end = w * p.coerceIn(0f, 1f)
-        drawLine(track, Offset(end, h / 2), Offset(w, h / 2), strokeWidth = stroke, cap = StrokeCap.Round)
-        if (end > 1f) {
-            val path = Path()
-            path.moveTo(0f, h / 2)
-            var x = 0f
-            while (x <= end) {
-                path.lineTo(x, h / 2 + amp * sin(x / len * 2f * PI.toFloat() + phase))
-                x += 3f
-            }
-            drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
+    LinearWavyProgressIndicator(
+        progress = { p },
+        modifier = modifier.fillMaxWidth(),
+        color = color,
+        trackColor = track,
+    )
 }
 
 /** Big pill-shaped main button. */

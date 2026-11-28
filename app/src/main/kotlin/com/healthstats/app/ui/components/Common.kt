@@ -6,7 +6,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
-import com.healthstats.app.ui.theme.CookieShape
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
+/** Official Material 3 Expressive shapes: each sport gets one of them. */
+private val SportShapes = listOf(
+    MaterialShapes.Cookie9Sided, MaterialShapes.Cookie6Sided, MaterialShapes.Sunny, MaterialShapes.Cookie12Sided,
+    MaterialShapes.Clover4Leaf, MaterialShapes.Cookie7Sided, MaterialShapes.Puffy, MaterialShapes.Clover8Leaf,
+    MaterialShapes.SoftBurst, MaterialShapes.Cookie4Sided,
+)
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -84,7 +92,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: 
 fun SportBadge(sport: SportInfo, colored: Boolean, size: Dp = 48.dp, modifier: Modifier = Modifier, spin: Boolean = false) {
     val fg = if (colored) sport.color else MaterialTheme.colorScheme.onPrimaryContainer
     val bg = if (colored) sport.color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer
-    val shape = remember(sport) { CookieShape(lobes = 6 + sport.fr.length % 5) }
+    val shape = remember(sport) { SportShapes[sport.fr.length % SportShapes.size].toShape() }
     val rot = if (spin) {
         val t = rememberInfiniteTransition(label = "badge")
         val r by t.animateFloat(0f, 360f, infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "rot")

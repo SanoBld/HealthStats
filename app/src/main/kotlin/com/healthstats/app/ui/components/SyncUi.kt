@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,46 +46,30 @@ import com.healthstats.app.ui.theme.CookieShape
 import com.healthstats.app.ui.theme.spatialSpring
 
 /**
- * The app's only loading logo: a cookie shape that spins and breathes, with a progress ring
- * and the percentage inside. Same look at every size.
+ * The app's only loading logo: an official wavy circular progress ring (Material 3 Expressive) around
+ * the official morphing-shapes loader, with the percentage. Small sizes show the ring and the number only.
  */
 @Composable
 fun CookieLoader(progress: Float?, modifier: Modifier = Modifier, size: Dp = 96.dp) {
-    val t = rememberInfiniteTransition(label = "cookie")
-    val rot by t.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(7000, easing = LinearEasing)),
-        label = "rotation",
-    )
-    val depth by t.animateFloat(
-        initialValue = 0.03f, targetValue = 0.14f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "depth",
-    )
     val shown by animateFloatAsState(progress ?: 0f, animationSpec = spatialSpring(), label = "progress")
-    val ring = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val pct = (shown.coerceIn(0f, 1f) * 100).toInt()
+    val big = size >= 100.dp
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         if (progress != null) {
-            Canvas(Modifier.matchParentSize()) {
-                val w = (size.value / 14f).coerceIn(2.5f, 8f).dp.toPx()
-                val arc = Size(this.size.width - w, this.size.height - w)
-                drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), arc, style = Stroke(w))
-                drawArc(ring, -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(w / 2, w / 2), arc, style = Stroke(w, cap = StrokeCap.Round))
-            }
+            CircularWavyProgressIndicator(progress = { shown.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize())
+        } else {
+            CircularWavyProgressIndicator(modifier = Modifier.fillMaxSize())
         }
-        Box(
-            Modifier.size(size * 0.76f)
-                .graphicsLayer { rotationZ = rot }
-                .clip(CookieShape(lobes = 9, depth = depth))
-                .background(MaterialTheme.colorScheme.primaryContainer)
-        )
-        if (progress != null) {
+        if (big) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LoadingIndicator(Modifier.size(size * 0.34f))
+                if (progress != null) Text("$pct %", style = MaterialTheme.typography.titleMedium)
+            }
+        } else if (progress != null) {
             Text(
-                if (size >= 80.dp) "$pct %" else "$pct",
-                style = if (size >= 80.dp) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                "$pct",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }

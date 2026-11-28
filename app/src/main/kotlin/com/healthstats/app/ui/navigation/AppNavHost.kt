@@ -127,11 +127,20 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
-                FloatingNavBar(route) { r ->
-                    nav.navigate(r) {
-                        popUpTo(Routes.Home) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
+                NavigationBar {
+                    Tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = {
+                                nav.navigate(tab.route) {
+                                    popUpTo(Routes.Home) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, null) },
+                            label = { Text(stringResource(tab.label)) },
+                        )
                     }
                 }
             }
@@ -161,27 +170,44 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
             navController = nav,
             startDestination = start,
             modifier = Modifier.weight(1f).padding(bottom = inner.calculateBottomPadding()),
+            // Tabs slide sideways in the direction of the tab; detail pages zoom + slide in
             enterTransition = {
-                if (targetState.destination.route.let { it == Routes.Detail || it == Routes.Sport }) {
-                    slideInHorizontally(tween(NavMillis)) { it / 5 } + fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.94f)
-                } else {
-                    fadeIn(tween(NavMillis, delayMillis = 60)) + scaleIn(tween(NavMillis, delayMillis = 60), 0.92f)
+                val to = tabIndex(targetState.destination.route)
+                val from = tabIndex(initialState.destination.route)
+                when {
+                    isDeep(targetState.destination.route) ->
+                        slideInHorizontally(tween(NavMillis)) { it / 5 } + fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.94f)
+                    to >= 0 && from >= 0 -> {
+                        val dir = if (to > from) 1 else -1
+                        slideInHorizontally(tween(NavMillis)) { dir * it / 6 } + fadeIn(tween(NavMillis, delayMillis = 60))
+                    }
+                    else -> fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f)
                 }
             },
             exitTransition = {
-                if (targetState.destination.route.let { it == Routes.Detail || it == Routes.Sport }) {
-                    fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.96f)
-                } else {
-                    fadeOut(tween(NavMillis / 2))
+                val to = tabIndex(targetState.destination.route)
+                val from = tabIndex(initialState.destination.route)
+                when {
+                    isDeep(targetState.destination.route) -> fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.96f)
+                    to >= 0 && from >= 0 -> {
+                        val dir = if (to > from) 1 else -1
+                        slideOutHorizontally(tween(NavMillis)) { -dir * it / 6 } + fadeOut(tween(NavMillis / 2))
+                    }
+                    else -> fadeOut(tween(NavMillis / 2))
                 }
             },
-            popEnterTransition = { fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f) },
+            popEnterTransition = {
+                val to = tabIndex(targetState.destination.route)
+                val from = tabIndex(initialState.destination.route)
+                if (to >= 0 && from >= 0) {
+                    val dir = if (to > from) 1 else -1
+                    slideInHorizontally(tween(NavMillis)) { dir * it / 6 } + fadeIn(tween(NavMillis, delayMillis = 60))
+                } else fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f)
+            },
             popExitTransition = {
-                if (initialState.destination.route.let { it == Routes.Detail || it == Routes.Sport }) {
+                if (isDeep(initialState.destination.route)) {
                     slideOutHorizontally(tween(NavMillis)) { it / 5 } + fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.94f)
-                } else {
-                    fadeOut(tween(NavMillis / 2))
-                }
+                } else fadeOut(tween(NavMillis / 2))
             },
         ) {
             composable(Routes.Onboarding) {
@@ -266,44 +292,6 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
     }
 }
 
-/** Floating pill navigation bar: the selected tab opens into a pill with its name (Material 3 Expressive). */
-@Composable
-private fun FloatingNavBar(route: String?, onSelect: (String) -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
-        ) {
-            Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tabs.forEach { tab ->
-                    val on = route == tab.route
-                    val bg by animateColorAsState(
-                        if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                        animationSpec = effectsSpring(), label = "navBg",
-                    )
-                    val fg = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                    Row(
-                        Modifier
-                            .animateContentSize(spatialSpring())
-                            .clip(CircleShape)
-                            .background(bg)
-                            .clickable { onSelect(tab.route) }
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(tab.icon, stringResource(tab.label), tint = fg)
-                        if (on) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(tab.label), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+
+private fun tabIndex(route: String?): Int = Tabs.indexOfFirst { it.route == route }
+private fun isDeep(route: String?): Boolean = route == Routes.Detail || route == Routes.Sport

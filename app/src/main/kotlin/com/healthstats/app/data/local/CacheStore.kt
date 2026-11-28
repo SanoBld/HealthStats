@@ -16,6 +16,7 @@ data class CacheData(
     val days: List<DayStat> = emptyList(),
     val lastSync: Long = 0L,
     val metrics: BodyMetrics = BodyMetrics(),
+    val fullSyncAt: Long = 0L, // last complete import; later syncs only read what is new
 )
 
 /** Saves the last sync in one JSON file so the app opens with data at once. */

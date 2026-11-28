@@ -217,4 +217,5 @@ La dérive cardiaque compare la 2e moitié de la séance à la 1re. Moins de 5 %
     <string name="dt_speed">Vitesse</string>
     <string name="dt_power">Puissance</string>
     <string name="dt_history">Historique complet</string>
+    <string name="set_full_resync">Tout resynchroniser</string>
 </resources>

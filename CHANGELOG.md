@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0
+- Official Material 3 Expressive APIs (Compose Material3 1.4.0, Kotlin 2.2.20): wavy circular loader around the morphing-shapes loader, connected toggle buttons, wavy linear progress, MaterialShapes for sport icons, expressive motion scheme.
+- Classic Material You navigation bar again (replaces the floating bar); tabs slide in the direction of the tab.
+- Incremental sync: full import once (and every 14 days), then only what is new since the last sync, merged into the saved data. "Full resync" button in Settings.
+- Launcher icon rebuilt (filled vector, color background) and set on the activity.
+
 ## 1.4.0
 - Material 3 Expressive look: floating pill navigation bar (the selected tab opens with its name), connected button groups (selected segment becomes a pill), big pill buttons, wavy progress, tonal colored cards on Home (steps, week, sleep, heart).
 
