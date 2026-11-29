@@ -28,6 +28,9 @@ data class AppSettings(
     val sportColors: Boolean = true,
     val pureBlack: Boolean = false, // dark theme with real black (AMOLED)
     val haptics: Boolean = true,
+    val accentSeed: Int = 0xFFC00040.toInt(), // accent color used when wallpaper colors are off
+    val paletteStyle: Int = 0,                // index of the palette style
+    val contrast: Int = 0,                    // 0 standard, 1 medium, 2 high
     val intervalsId: String = "0",
     val intervalsKey: String = "",
 )
@@ -46,6 +49,9 @@ class SettingsStore(private val ctx: Context) {
         val SPORT_COLORS = booleanPreferencesKey("sport_colors")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val HAPTICS = booleanPreferencesKey("haptics")
+        val ACCENT = intPreferencesKey("accent_seed")
+        val PALETTE = intPreferencesKey("palette_style")
+        val CONTRAST = intPreferencesKey("contrast")
         val INTERVALS_ID = stringPreferencesKey("intervals_id")
         val INTERVALS_KEY = stringPreferencesKey("intervals_key")
     }
@@ -66,6 +72,9 @@ class SettingsStore(private val ctx: Context) {
                 sportColors = p[Keys.SPORT_COLORS] ?: d.sportColors,
                 pureBlack = p[Keys.PURE_BLACK] ?: d.pureBlack,
                 haptics = p[Keys.HAPTICS] ?: d.haptics,
+                accentSeed = p[Keys.ACCENT] ?: d.accentSeed,
+                paletteStyle = p[Keys.PALETTE] ?: d.paletteStyle,
+                contrast = p[Keys.CONTRAST] ?: d.contrast,
                 intervalsId = p[Keys.INTERVALS_ID] ?: d.intervalsId,
                 intervalsKey = p[Keys.INTERVALS_KEY] ?: d.intervalsKey,
             )
