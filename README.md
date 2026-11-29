@@ -14,3 +14,7 @@ all workouts, GPS maps, heart rate, steps, sleep and body metrics.
 - `data/local` : settings (DataStore) and cache (JSON file)
 - `data/remote` : Intervals.icu client
 - `ui` : theme, components, screens, navigation
+
+## License
+HealthStats is released under the **GNU GPL v3.0** (see `LICENSE`).
+Some UI ideas and code come from [Metrolist](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0), which is why this project uses the same license.

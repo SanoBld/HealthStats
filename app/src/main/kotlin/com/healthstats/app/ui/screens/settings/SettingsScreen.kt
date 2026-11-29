@@ -1,7 +1,18 @@
 package com.healthstats.app.ui.screens.settings
 
 import android.widget.Toast
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.healthstats.app.ui.components.rememberHaptics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -158,13 +169,64 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
                 settings.theme,
                 { vm.set(Keys.THEME, it.ordinal) },
             )
-            SwitchRow(stringResource(R.string.set_dynamic), settings.dynamicColor) { vm.set(Keys.DYNAMIC, it) }
             SwitchRow(stringResource(R.string.set_pure_black), settings.pureBlack) { vm.set(Keys.PURE_BLACK, it) }
             SwitchRow(stringResource(R.string.set_sport_colors), settings.sportColors) { vm.set(Keys.SPORT_COLORS, it) }
             SwitchRow(stringResource(R.string.set_haptics), settings.haptics) { vm.set(Keys.HAPTICS, it) }
             Column(Modifier.fillMaxWidth().clickable { openLanguageSettings(ctx) }) {
                 Text(stringResource(R.string.set_language), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.set_language_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        Section(stringResource(R.string.set_colors)) {
+            val canWallpaper = Build.VERSION.SDK_INT >= 31
+            if (canWallpaper) {
+                SwitchRow(stringResource(R.string.set_dynamic), settings.dynamicColor) { vm.set(Keys.DYNAMIC, it) }
+            }
+            if (canWallpaper && settings.dynamicColor) {
+                Text(stringResource(R.string.set_accent_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(stringResource(R.string.set_accent), style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AccentPresets.forEach { c ->
+                        Swatch(Color(c), selected = settings.accentSeed == c) { vm.set(Keys.ACCENT, c) }
+                    }
+                }
+                var hex by remember { mutableStateOf(String.format("%06X", settings.accentSeed and 0xFFFFFF)) }
+                LaunchedEffect(settings.accentSeed) { hex = String.format("%06X", settings.accentSeed and 0xFFFFFF) }
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { v ->
+                        hex = v.filter { it.isDigitOrHex() }.take(6).uppercase()
+                        if (hex.length == 6) vm.set(Keys.ACCENT, (0xFF000000L or hex.toLong(16)).toInt())
+                    },
+                    label = { Text(stringResource(R.string.set_accent_hex)) },
+                    prefix = { Text("#") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.set_palette), style = MaterialTheme.typography.titleSmall)
+                ConnectedButtonGroup(
+                    listOf(
+                        0 to stringResource(R.string.pal_tonal), 1 to stringResource(R.string.pal_neutral),
+                        2 to stringResource(R.string.pal_vibrant), 3 to stringResource(R.string.pal_expressive),
+                        4 to stringResource(R.string.pal_rainbow), 5 to stringResource(R.string.pal_fruit),
+                        6 to stringResource(R.string.pal_mono), 7 to stringResource(R.string.pal_content),
+                    ),
+                    settings.paletteStyle,
+                    { vm.set(Keys.PALETTE, it) },
+                )
+                Text(stringResource(R.string.set_contrast), style = MaterialTheme.typography.titleSmall)
+                ConnectedButtonGroup(
+                    listOf(
+                        0 to stringResource(R.string.contrast_standard),
+                        1 to stringResource(R.string.contrast_medium),
+                        2 to stringResource(R.string.contrast_high),
+                    ),
+                    settings.contrast,
+                    { vm.set(Keys.CONTRAST, it) },
+                )
             }
         }
 
@@ -261,6 +323,22 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
 
         Section(stringResource(R.string.set_about)) {
             Text(stringResource(R.string.set_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyMedium)
+            val crashFile = remember { java.io.File(ctx.filesDir, "last_crash.txt") }
+            var crash by remember { mutableStateOf(if (crashFile.exists()) crashFile.readText() else null) }
+            crash?.let { text ->
+                Text(stringResource(R.string.set_crash), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.set_crash_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text.take(2500), style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", text))
+                    }) { Text(stringResource(R.string.set_crash_copy)) }
+                    TextButton(onClick = { crashFile.delete(); crash = null }) { Text(stringResource(R.string.set_crash_clear)) }
+                }
+            }
         }
     }
     }
@@ -279,5 +357,29 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+private fun Char.isDigitOrHex(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+
+/** Accent colors offered as round swatches (ARGB). */
+private val AccentPresets: List<Int> = listOf(
+    0xFFC00040, 0xFFE91E63, 0xFF9C27B0, 0xFF6750A4, 0xFF3F51B5, 0xFF1E88E5, 0xFF00ACC1,
+    0xFF009688, 0xFF43A047, 0xFF7CB342, 0xFFFBC02D, 0xFFFB8C00, 0xFFF4511E, 0xFF795548, 0xFF607D8B,
+).map { it.toInt() }
+
+@Composable
+private fun Swatch(color: Color, selected: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(color)
+            .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+            .clickable { haptics.tick(); onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White)
     }
 }

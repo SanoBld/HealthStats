@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.1
+- Fix: crash a few seconds after opening a workout with a map (missing ACCESS_NETWORK_STATE permission used by the map tile loader; safer map code).
+- Settings > About shows the last crash (copy / delete) to help find bugs.
+- License: GPL-3.0.
+
+## 1.6.0
+- Settings: new Colors section (wallpaper colors or your own accent: 15 swatches, hex field, 8 palette styles, 3 contrast levels), built with material-kolor.
+- Tap the loader (big or in the top bar) to open the Synchronization page: steps, counts, mode (full / new data only), journal and a Stop button.
+
 ## 1.5.3
 - Toolchain for Material3 1.5.0 / Compose 1.12: AGP 9.5.1 (Kotlin built in), Gradle 9.8.2, Kotlin 2.4.21, compileSdk 37.1. targetSdk stays 35.
 

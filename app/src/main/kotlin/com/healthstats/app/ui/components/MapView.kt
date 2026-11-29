@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.healthstats.app.data.model.RoutePoint
 import com.healthstats.app.util.thin
+import kotlin.math.abs
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -63,13 +64,18 @@ fun RouteMap(
         owner.lifecycle.addObserver(obs)
         map.onResume()
         onDispose {
+            // No map.onDetach() here: the view does it itself when it leaves the window (calling it twice breaks the tile threads)
             owner.lifecycle.removeObserver(obs)
             map.onPause()
-            map.onDetach()
         }
     }
 
-    val geo = remember(points) { thin(points, 1500).map { GeoPoint(it.lat, it.lng) } }
+    // Only valid GPS points (osmdroid crashes on NaN or out of range values)
+    val geo = remember(points) {
+        thin(points, 1500)
+            .filter { it.lat.isFinite() && it.lng.isFinite() && abs(it.lat) <= 85.0 && abs(it.lng) <= 180.0 }
+            .map { GeoPoint(it.lat, it.lng) }
+    }
     val line = remember(geo, lineColor) {
         Polyline().apply {
             setPoints(geo)
@@ -97,11 +103,23 @@ fun RouteMap(
                 m.overlays.clear()
                 m.overlays.add(line)
                 m.overlays.add(dot)
-                if (geo.size >= 2) {
-                    m.post { m.zoomToBoundingBox(BoundingBox.fromGeoPoints(geo), false, 90) }
+                if (geo.isNotEmpty()) {
+                    m.post {
+                        try {
+                            val box = BoundingBox.fromGeoPoints(geo)
+                            if (geo.size >= 2 && (box.latitudeSpan > 1e-5 || box.longitudeSpan > 1e-5)) {
+                                m.zoomToBoundingBox(box, false, 90)
+                            } else {
+                                m.controller.setZoom(17.0)
+                                m.controller.setCenter(geo.first())
+                            }
+                        } catch (e: Exception) {
+                            // a map that is not zoomed is better than a crash
+                        }
+                    }
                 }
             }
-            if (marker != null) {
+            if (marker != null && marker.lat.isFinite() && marker.lng.isFinite()) {
                 dot.position = GeoPoint(marker.lat, marker.lng)
                 dot.isEnabled = true
             } else {

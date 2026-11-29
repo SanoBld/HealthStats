@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Health Connect: read only. Must match HealthPermissions.kt, or Android does not show the request. -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
