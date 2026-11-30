@@ -292,4 +292,10 @@ Heart drift compares the second half of the workout to the first. Under 5 % mean
     <string name="md_bed">Bedtime</string>
     <string name="md_wake">Wake-up</string>
     <string name="md_readings">Readings that day</string>
+    <string name="p_7d">7 d</string>
+    <string name="p_30d">30 d</string>
+    <string name="p_90d">90 d</string>
+    <string name="p_1y">1 y</string>
+    <string name="p_all">All</string>
+    <string name="p_custom">Dates</string>
 </resources>

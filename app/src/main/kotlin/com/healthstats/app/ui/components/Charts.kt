@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.drawText
@@ -43,13 +46,32 @@ val LocalChartThemed = compositionLocalOf { false }
 /** True: curves are smoothed (no sharp spikes). */
 val LocalChartSmooth = compositionLocalOf { true }
 
-/** Colors of the charts. With "theme colors" on, everything comes from the app accent, with different shades. */
+/**
+ * Colors of the charts. Every chart, everywhere in the app, takes its colors from here.
+ * "Theme colors" on: the colors come from the app accent (only the shades differ).
+ * "Theme colors" off: each kind of data keeps its own base color.
+ */
 object ChartColors {
     @Composable
     fun heart(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.primary else Color(0xFFFF3B30)
 
     @Composable
     fun accent(default: Color): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.primary else default
+
+    @Composable
+    fun steps(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.primary else Color(0xFFFF9500)
+
+    @Composable
+    fun kcal(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.tertiary else Color(0xFFFF2D55)
+
+    @Composable
+    fun distance(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.secondary else Color(0xFF34C759)
+
+    @Composable
+    fun workouts(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.primary else Color(0xFF5E5CE6)
+
+    @Composable
+    fun weight(): Color = if (LocalChartThemed.current) MaterialTheme.colorScheme.tertiary else Color(0xFF64D2FF)
 
     /** Heart rate zones Z1..Z5. */
     @Composable
@@ -86,12 +108,49 @@ fun smoothValues(ys: List<Float>, window: Int = 5): List<Float> {
     }
 }
 
+/** Width kept on the right of every chart for the value axis (like Apple Health). */
+private val AxisWidth = 52.dp
+
+private fun niceStep(raw: Float): Float {
+    if (!raw.isFinite() || raw <= 0f) return 1f
+    val exp = Math.floor(Math.log10(raw.toDouble())).toInt()
+    val base = Math.pow(10.0, exp.toDouble()).toFloat()
+    val f = raw / base
+    val nf = when {
+        f <= 1f -> 1f
+        f <= 2f -> 2f
+        f <= 5f -> 5f
+        else -> 10f
+    }
+    return nf * base
+}
+
+/** Round top value for a bar chart that starts at 0. */
+private fun niceMax(max: Float): Float {
+    if (max <= 0f) return 1f
+    val exp = Math.floor(Math.log10(max.toDouble())).toInt()
+    val base = Math.pow(10.0, exp.toDouble()).toFloat()
+    val f = max / base
+    val nf = when {
+        f <= 1f -> 1f
+        f <= 2f -> 2f
+        f <= 2.5f -> 2.5f
+        f <= 5f -> 5f
+        else -> 10f
+    }
+    return nf * base
+}
+
 private fun clean(v: Float): Float = if (v.isFinite()) v else 0f
 
 private fun defaultNumber(v: Float): String =
     if (v >= 100f || v % 1f == 0f) v.toInt().toString() else String.format(Locale.getDefault(), "%.1f", v)
 
-/** Bars. Tap or drag to select: the bar's label and value show in a bubble, with a grid and value axis. */
+/**
+ * Bars, in the style of Apple Health: the value axis is always on the right with round values and light lines.
+ * Tap or drag to select a bar (its label and value show in a bubble).
+ * [segments] (optional) stacks each bar in parts, bottom first (for example the sleep stages).
+ */
 @Composable
 fun BarChart(
     values: List<Float>,
@@ -102,6 +161,8 @@ fun BarChart(
     modifier: Modifier = Modifier,
     height: Dp = 180.dp,
     yLabel: (Float) -> String = ::defaultNumber,
+    segments: List<List<Float>>? = null,
+    segmentColors: List<Color> = emptyList(),
 ) {
     val vals = remember(values) { values.map { clean(it).coerceAtLeast(0f) } }
     val progress = remember { Animatable(0f) }
@@ -110,8 +171,8 @@ fun BarChart(
         progress.animateTo(1f, spatialSpring())
     }
     val content = LocalContentColor.current
-    val track = content.copy(alpha = 0.10f)
-    val grid = content.copy(alpha = 0.18f)
+    val track = content.copy(alpha = 0.08f)
+    val grid = content.copy(alpha = 0.16f)
     val axisStyle = MaterialTheme.typography.labelSmall.copy(color = content.copy(alpha = 0.7f))
     val bubbleStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.inverseOnSurface)
     val bubbleBg = MaterialTheme.colorScheme.inverseSurface
@@ -125,8 +186,10 @@ fun BarChart(
                 .height(height)
                 .pointerInput(vals.size) {
                     detectTapGestures { off ->
-                        if (vals.isNotEmpty() && size.width > 0) {
-                            select((off.x / size.width * vals.size).toInt().coerceIn(0, vals.size - 1))
+                        val plotW = size.width - AxisWidth.toPx()
+                        if (vals.isNotEmpty() && plotW > 0) {
+                            val i = (off.x / plotW * vals.size).toInt()
+                            select(if (i in vals.indices) i else null)
                         }
                     }
                 }
@@ -134,8 +197,9 @@ fun BarChart(
                     var last = -1
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        if (vals.isNotEmpty() && size.width > 0) {
-                            val i = (change.position.x / size.width * vals.size).toInt().coerceIn(0, vals.size - 1)
+                        val plotW = size.width - AxisWidth.toPx()
+                        if (vals.isNotEmpty() && plotW > 0) {
+                            val i = (change.position.x / plotW * vals.size).toInt().coerceIn(0, vals.size - 1)
                             if (i != last) { last = i; haptics.tick() }
                             select(i)
                         }
@@ -146,26 +210,45 @@ fun BarChart(
             try {
                 val topPad = 34.dp.toPx() // room for the bubble
                 val plotH = (size.height - topPad).coerceAtLeast(1f)
-                val max = vals.max().coerceAtLeast(0.0001f)
-                val slot = size.width / vals.size
+                val plotW = (size.width - AxisWidth.toPx()).coerceAtLeast(1f)
+                val top = niceMax(vals.max())
+                val slot = plotW / vals.size
                 val gap = (slot * 0.18f).coerceAtMost(8.dp.toPx())
                 val barW = (slot - gap).coerceAtLeast(1f)
+                val radius = CornerRadius(barW / 2.5f)
                 val sel = selected?.takeIf { it in vals.indices }
-                if (sel != null) {
-                    for (g in 0..2) {
-                        val y = topPad + plotH * (1f - g / 2f)
-                        drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                        val t = measurer.measure(yLabel(max * g / 2f), axisStyle)
-                        drawText(t, topLeft = Offset(2.dp.toPx(), (y - t.size.height - 1.dp.toPx()).coerceAtLeast(0f)))
-                    }
+
+                // Light lines with round values on the right: 0, half, top
+                for (g in 0..2) {
+                    val y = topPad + plotH * (1f - g / 2f)
+                    drawLine(grid, Offset(0f, y), Offset(plotW, y), strokeWidth = 1.dp.toPx())
+                    val t = measurer.measure(yLabel(top * g / 2f), axisStyle)
+                    drawText(t, topLeft = Offset(size.width - t.size.width, (y - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
                 }
+
                 vals.forEachIndexed { i, v ->
                     val x = i * slot + gap / 2
-                    drawRoundRect(track, Offset(x, topPad), Size(barW, plotH), CornerRadius(barW / 2.5f))
-                    val h = (v / max) * plotH * progress.value
+                    drawRoundRect(track, Offset(x, topPad), Size(barW, plotH), radius)
+                    val h = (v / top) * plotH * progress.value
                     if (h > 0.5f) {
-                        val c = if (sel == null || sel == i) color else color.copy(alpha = 0.35f)
-                        drawRoundRect(c, Offset(x, topPad + plotH - h), Size(barW, h), CornerRadius(barW / 2.5f))
+                        val dim = if (sel == null || sel == i) 1f else 0.35f
+                        val segs = segments?.getOrNull(i)
+                        if (segs != null && segs.sum() > 0f && segmentColors.size >= segs.size) {
+                            val p = Path().apply { addRoundRect(RoundRect(x, topPad + plotH - h, x + barW, topPad + plotH, radius)) }
+                            clipPath(p) {
+                                val total = segs.sum()
+                                var yy = topPad + plotH
+                                segs.forEachIndexed { k, sv ->
+                                    if (sv > 0f) {
+                                        val sh = h * sv / total
+                                        yy -= sh
+                                        drawRect(segmentColors[k].copy(alpha = segmentColors[k].alpha * dim), Offset(x, yy), Size(barW, sh))
+                                    }
+                                }
+                            }
+                        } else {
+                            drawRoundRect(color.copy(alpha = color.alpha * dim), Offset(x, topPad + plotH - h), Size(barW, h), radius)
+                        }
                     }
                 }
                 if (sel != null) {
@@ -183,7 +266,7 @@ fun BarChart(
             }
         }
         if (labels.size >= 2) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(end = AxisWidth), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(labels.first(), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f))
                 if (labels.size >= 5) Text(labels[labels.size / 2], style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f))
                 Text(labels.last(), style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f))
@@ -214,7 +297,7 @@ fun LineChart(
     val x = remember(xs) { xs.map { clean(it).coerceIn(0f, 1f) } }
     val y = remember(ys, smooth) { (if (smooth) smoothValues(ys.map { clean(it) }) else ys.map { clean(it) }) }
     val content = LocalContentColor.current
-    val grid = content.copy(alpha = 0.18f)
+    val grid = content.copy(alpha = 0.16f)
     val axisStyle = MaterialTheme.typography.labelSmall.copy(color = content.copy(alpha = 0.7f))
     val bubbleStyle = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.inverseOnSurface)
     val bubbleBg = MaterialTheme.colorScheme.inverseSurface
@@ -226,7 +309,10 @@ fun LineChart(
             .height(height)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { off -> if (size.width > 0) update((off.x / size.width).coerceIn(0f, 1f)) },
+                    onTap = { off ->
+                        val plotW = size.width - AxisWidth.toPx()
+                        if (plotW > 0) update((off.x / plotW).coerceIn(0f, 1f))
+                    },
                     onDoubleTap = { update(null) },
                 )
             }
@@ -234,8 +320,9 @@ fun LineChart(
                 var lastTick = -1f
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    if (size.width > 0) {
-                        val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                    val plotW = size.width - AxisWidth.toPx()
+                    if (plotW > 0) {
+                        val f = (change.position.x / plotW).coerceIn(0f, 1f)
                         if (abs(f - lastTick) > 0.04f) { lastTick = f; haptics.tick() }
                         update(f)
                     }
@@ -247,26 +334,38 @@ fun LineChart(
             val topPad = 34.dp.toPx()
             val bottomPad = 18.dp.toPx()
             val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+            val plotW = (size.width - AxisWidth.toPx()).coerceAtLeast(1f)
             val minY = y.min()
             val maxY = y.max()
-            val range = (maxY - minY).coerceAtLeast(1f)
-            val pad = range * 0.08f
-            fun px(v: Float) = v * size.width
-            fun py(v: Float) = topPad + plotH - ((v - (minY - pad)) / (range + 2 * pad)) * plotH
+            // Round values for the axis (like Apple Health): the curve always fits between the first and last line
+            val step = niceStep((maxY - minY).coerceAtLeast(1f) / 3f)
+            val lo = Math.floor((minY / step).toDouble()).toFloat() * step
+            var hi = Math.ceil((maxY / step).toDouble()).toFloat() * step
+            if (hi - lo < step) hi = lo + step
+            fun px(v: Float) = v * plotW
+            fun py(v: Float) = topPad + plotH - ((v - lo) / (hi - lo)) * plotH
 
-            // Grid and value axis, only while touching
-            if (cursor != null) {
-                for (g in 0..2) {
-                    val v = minY + (maxY - minY) * g / 2f
-                    val yy = py(v)
-                    drawLine(grid, Offset(0f, yy), Offset(size.width, yy), strokeWidth = 1.dp.toPx())
-                    val t = measurer.measure(yLabel(v), axisStyle)
-                    drawText(t, topLeft = Offset(2.dp.toPx(), (yy - t.size.height - 1.dp.toPx()).coerceAtLeast(0f)))
+            // Grid + value axis on the right, always visible
+            var tick = lo
+            var lastLabel = ""
+            var guard = 0
+            while (tick <= hi + step * 0.001f && guard++ < 8) {
+                val yy = py(tick)
+                drawLine(grid, Offset(0f, yy), Offset(plotW, yy), strokeWidth = 1.dp.toPx())
+                val text = yLabel(tick)
+                if (text != lastLabel) {
+                    val t = measurer.measure(text, axisStyle)
+                    drawText(t, topLeft = Offset(size.width - t.size.width, (yy - t.size.height / 2f).coerceIn(0f, size.height - t.size.height)))
+                    lastLabel = text
                 }
-                val l = measurer.measure(xLabel(0f), axisStyle)
+                tick += step
+            }
+            val xl = xLabel(0f)
+            if (xl.isNotEmpty()) {
+                val l = measurer.measure(xl, axisStyle)
                 val r = measurer.measure(xLabel(1f), axisStyle)
                 drawText(l, topLeft = Offset(0f, size.height - l.size.height))
-                drawText(r, topLeft = Offset(size.width - r.size.width, size.height - r.size.height))
+                drawText(r, topLeft = Offset(plotW - r.size.width, size.height - r.size.height))
             }
 
             // Smooth curve: horizontal tangents at every point, so it never overshoots

@@ -48,6 +48,9 @@ import com.healthstats.app.data.model.SleepNight
 import com.healthstats.app.data.model.TimedValue
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.BarChart
+import com.healthstats.app.ui.components.ChartHeader
+import com.healthstats.app.ui.components.bucketize
+import com.healthstats.app.ui.components.rangeText
 import com.healthstats.app.ui.components.ChartColors
 import com.healthstats.app.ui.components.EmptyState
 import com.healthstats.app.ui.components.ExplainedCard
@@ -65,6 +68,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -203,11 +207,11 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
 
     val color = ChartColors.accent(
         when (kind) {
-            DetailKind.Steps -> MaterialTheme.colorScheme.primary
+            DetailKind.Steps -> Color(0xFFFF9500)
             DetailKind.Sleep -> Color(0xFF5E5CE6)
             DetailKind.RestingHr -> Color(0xFFFF3B30)
             DetailKind.Hrv -> Color(0xFFFF9500)
-            DetailKind.Weight -> MaterialTheme.colorScheme.tertiary
+            DetailKind.Weight -> Color(0xFF64D2FF)
             DetailKind.Spo2 -> Color(0xFF64D2FF)
             DetailKind.Vo2 -> Color(0xFF34C759)
         }
@@ -246,25 +250,62 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
             }
 
             item {
-                val values = shown.map { it.second }
+                // The chart always covers the whole period (empty days stay empty), like Apple Health
+                val first = range.first ?: shown.first().first
+                val last = range.second
+                val avgLabel = stringResource(R.string.charts_avg)
                 ExplainedCard(title = stringResource(kind.label), explanation = explanation) {
                     if (kind == DetailKind.Steps || kind == DetailKind.Sleep) {
-                        val bars = shrink(shown, 120) { it.second }
-                        val labels = if (shown.size <= 120) shown.map { shortFmt.format(it.first) } else bars.indices.map { i ->
-                            shortFmt.format(shown[(i * shown.size / bars.size).coerceIn(0, shown.lastIndex)].first)
-                        }
-                        BarChart(bars, labels, color, selected, { selected = it }, height = 220.dp, yLabel = { fmtValue(kind, it) })
-                    } else {
-                        val ys = shrink(shown, 200) { it.second }
-                        val xs = ys.indices.map { it / (ys.size - 1).coerceAtLeast(1).toFloat() }
-                        LineChart(
-                            xs, ys, color, cursor, { cursor = it }, height = 220.dp,
-                            yLabel = { fmtValue(kind, it) },
-                            xLabel = { f -> shortFmt.format(shown[(f * (shown.size - 1)).roundToInt().coerceIn(0, shown.lastIndex)].first) },
+                        val segByDay: Map<LocalDate, List<Float>>? = if (kind == DetailKind.Sleep) {
+                            m.sleep.associate {
+                                Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalDate() to
+                                    listOf(it.deepMin / 60f, it.remMin / 60f, it.lightMin / 60f)
+                            }
+                        } else null
+                        val bs = remember(shown, first, last, kind, m.sleep) { bucketize(points, first, last, segByDay) }
+                        val sel = selected?.takeIf { it in bs.values.indices }
+                        val nz = bs.values.filter { it > 0f }
+                        ChartHeader(
+                            if (sel != null) stringResource(kind.label) else avgLabel,
+                            fmtValue(kind, if (sel != null) bs.values[sel] else (if (nz.isEmpty()) 0f else nz.average().toFloat())),
+                            if (sel != null) rangeText(bs.starts[sel], bs.ends[sel]) else rangeText(first, last),
                         )
+                        val sleepColors = if (kind == DetailKind.Sleep) listOf(sc[0], sc[1], sc[2]) else emptyList()
+                        BarChart(
+                            bs.values, bs.labels, color, selected, { selected = it }, height = 220.dp,
+                            yLabel = { fmtValue(kind, it) },
+                            segments = bs.segments, segmentColors = sleepColors,
+                        )
+                    } else {
+                        // Position of each point = its date inside the whole period
+                        val span = (ChronoUnit.DAYS.between(first, last)).coerceAtLeast(1L).toFloat()
+                        val xsAll = shown.map { ChronoUnit.DAYS.between(first, it.first) / span }
+                        val ysAll = shown.map { it.second }
+                        val (xs, ys) = if (ysAll.size > 200) {
+                            val n = 200
+                            val gs = ysAll.size.toDouble() / n
+                            (0 until n).map { i ->
+                                val f = (i * gs).toInt(); val t = ((i + 1) * gs).toInt().coerceIn(f + 1, ysAll.size)
+                                xsAll.subList(f, t).average().toFloat() to ysAll.subList(f, t).average().toFloat()
+                            }.let { l -> l.map { it.first } to l.map { it.second } }
+                        } else xsAll to ysAll
+                        val idx = cursor?.let { c -> xs.indices.minByOrNull { Math.abs(xs[it] - c) } }
+                        ChartHeader(
+                            if (idx != null) stringResource(kind.label) else avgLabel,
+                            fmtValue(kind, if (idx != null) ys[idx] else ysAll.average().toFloat()),
+                            if (idx != null) dayFmt.format(first.plusDays(Math.round(xs[idx] * span).toLong())) else rangeText(first, last),
+                        )
+                        if (ys.size >= 2) {
+                            LineChart(
+                                xs, ys, color, cursor, { cursor = it }, height = 220.dp,
+                                yLabel = { fmtValue(kind, it) },
+                                xLabel = { f -> shortFmt.format(first.plusDays(Math.round(f * span).toLong())) },
+                            )
+                        } else {
+                            Text(fmtValue(kind, ys.first()) + " · " + dayFmt.format(shown.first().first), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
-                if (values.isEmpty()) Box(Modifier.size(0.dp))
             }
 
             item {

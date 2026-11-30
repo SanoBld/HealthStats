@@ -348,7 +348,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
         if (d.routeLoading) {
             item { SkeletonBox(Modifier.fillMaxWidth().height(260.dp)) }
         } else if (d.route.isNotEmpty()) {
-            item {
+            item(key = "route-map", contentType = "route-map") {
                 val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
                 RouteMap(
                     points = d.route,

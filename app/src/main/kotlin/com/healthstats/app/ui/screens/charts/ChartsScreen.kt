@@ -151,9 +151,11 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
         buildSeries(metric, range.first, range.second, health.days, health.workouts)
     }
     val color = when (metric) {
-        ChartMetric.Kcal -> MaterialTheme.colorScheme.tertiary
-        ChartMetric.Distance -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.primary
+        ChartMetric.Steps -> ChartColors.steps()
+        ChartMetric.Kcal -> ChartColors.kcal()
+        ChartMetric.Distance -> ChartColors.distance()
+        ChartMetric.Workouts -> ChartColors.workouts()
+        ChartMetric.Heart -> ChartColors.heart()
     }
     val total = series.values.sum()
     val best = series.values.maxOrNull() ?: 0f
@@ -182,8 +184,15 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
                 shape = MaterialTheme.shapes.large,
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val sel = selected?.takeIf { it in series.values.indices }
+                    val nzAvg = series.values.filter { it > 0f }.let { if (it.isEmpty()) 0f else it.average().toFloat() }
+                    com.healthstats.app.ui.components.ChartHeader(
+                        stringResource(if (sel != null) metric.label else if (metric == ChartMetric.Heart) R.string.charts_avg else R.string.charts_total),
+                        format(metric, if (sel != null) series.values[sel] else if (metric == ChartMetric.Heart) nzAvg else total),
+                        if (sel != null) series.labels[sel] else series.labels.first() + " – " + series.labels.last(),
+                    )
                     key(period, customStart, customEnd, metric) {
-                        BarChart(series.values, series.labels, ChartColors.accent(color), selected, { selected = it }, yLabel = { format(metric, it) })
+                        BarChart(series.values, series.labels, color, selected, { selected = it }, height = 200.dp, yLabel = { format(metric, it) })
                     }
                     Text(
                         stringResource(

@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,7 +24,20 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.TilesOverlay
 
-/** OpenStreetMap with the route as a line and an optional round marker (linked to the chart cursor). */
+/** Everything that belongs to ONE MapView instance (kept in the view's tag). */
+private class MapHolder(val observer: LifecycleEventObserver) {
+    var geoRef: Any? = null
+    var color: Int = 0
+    var line: Polyline? = null
+    var dot: Marker? = null
+}
+
+/**
+ * OpenStreetMap with the route as a line and an optional round marker (linked to the chart cursor).
+ * A NEW MapView is built every time the view is created. A lazy list throws views away when they scroll
+ * off the screen, and osmdroid shuts its tile threads down when a MapView is detached,
+ * so the same instance must never be attached a second time (that was the crash).
+ */
 @Composable
 fun RouteMap(
     points: List<RoutePoint>,
@@ -34,41 +46,7 @@ fun RouteMap(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-
-    val map = remember {
-        MapView(ctx).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            isTilesScaledToDpi = true
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            // Let the map move inside a scrolling screen
-            setOnTouchListener { v, ev ->
-                if (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE) {
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                false
-            }
-        }
-    }
-
-    DisposableEffect(owner, map) {
-        val obs = LifecycleEventObserver { _, e ->
-            when (e) {
-                Lifecycle.Event.ON_RESUME -> map.onResume()
-                Lifecycle.Event.ON_PAUSE -> map.onPause()
-                else -> {}
-            }
-        }
-        owner.lifecycle.addObserver(obs)
-        map.onResume()
-        onDispose {
-            // No map.onDetach() here: the view does it itself when it leaves the window (calling it twice breaks the tile threads)
-            owner.lifecycle.removeObserver(obs)
-            map.onPause()
-        }
-    }
 
     // Only valid GPS points (osmdroid crashes on NaN or out of range values)
     val geo = remember(points) {
@@ -76,30 +54,63 @@ fun RouteMap(
             .filter { it.lat.isFinite() && it.lng.isFinite() && abs(it.lat) <= 85.0 && abs(it.lng) <= 180.0 }
             .map { GeoPoint(it.lat, it.lng) }
     }
-    val line = remember(geo, lineColor) {
-        Polyline().apply {
-            setPoints(geo)
-            outlinePaint.color = lineColor
-            outlinePaint.strokeWidth = 10f
-            outlinePaint.strokeCap = Paint.Cap.ROUND
-        }
-    }
-    val dot = remember(map) { Marker(map).apply { setInfoWindow(null); setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER) } }
-    remember(lineColor) {
-        dot.icon = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(AColor.WHITE)
-            setStroke(7, lineColor)
-            setSize(40, 40)
-        }
-    }
 
     AndroidView(
-        factory = { map },
+        factory = { ctx ->
+            MapView(ctx).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                isTilesScaledToDpi = true
+                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                // Let the map move inside a scrolling screen
+                setOnTouchListener { v, ev ->
+                    if (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE) {
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    false
+                }
+                val map = this
+                val obs = LifecycleEventObserver { _, e ->
+                    when (e) {
+                        Lifecycle.Event.ON_RESUME -> map.onResume()
+                        Lifecycle.Event.ON_PAUSE -> map.onPause()
+                        else -> {}
+                    }
+                }
+                owner.lifecycle.addObserver(obs)
+                tag = MapHolder(obs)
+                onResume()
+            }
+        },
         modifier = modifier,
+        onRelease = { m ->
+            // The view detaches itself from the window (osmdroid stops its threads there): only forget the observer
+            (m.tag as? MapHolder)?.let { owner.lifecycle.removeObserver(it.observer) }
+        },
         update = { m ->
+            val h = m.tag as? MapHolder ?: return@AndroidView
             m.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
-            if (m.overlays.firstOrNull() !== line) {
+            if (h.geoRef !== geo || h.color != lineColor || h.line == null) {
+                h.geoRef = geo
+                h.color = lineColor
+                val line = Polyline().apply {
+                    setPoints(geo)
+                    outlinePaint.color = lineColor
+                    outlinePaint.strokeWidth = 10f
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                }
+                val dot = Marker(m).apply {
+                    setInfoWindow(null)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    icon = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(AColor.WHITE)
+                        setStroke(7, lineColor)
+                        setSize(40, 40)
+                    }
+                }
+                h.line = line
+                h.dot = dot
                 m.overlays.clear()
                 m.overlays.add(line)
                 m.overlays.add(dot)
@@ -119,11 +130,14 @@ fun RouteMap(
                     }
                 }
             }
-            if (marker != null && marker.lat.isFinite() && marker.lng.isFinite()) {
-                dot.position = GeoPoint(marker.lat, marker.lng)
-                dot.isEnabled = true
-            } else {
-                dot.isEnabled = false
+            val dot = h.dot
+            if (dot != null) {
+                if (marker != null && marker.lat.isFinite() && marker.lng.isFinite()) {
+                    dot.position = GeoPoint(marker.lat, marker.lng)
+                    dot.isEnabled = true
+                } else {
+                    dot.isEnabled = false
+                }
             }
             m.invalidate()
         },

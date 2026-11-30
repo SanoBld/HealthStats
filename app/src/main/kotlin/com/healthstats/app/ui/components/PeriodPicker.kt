@@ -46,12 +46,12 @@ fun PeriodPicker(
 ) {
     var dialog by remember { mutableStateOf(false) }
     val options = listOf(
-        7 to stringResource(R.string.charts_7d),
-        30 to stringResource(R.string.charts_30d),
-        90 to stringResource(R.string.charts_90d),
-        365 to stringResource(R.string.charts_1y),
-        0 to stringResource(R.string.act_all),
-        PERIOD_CUSTOM to stringResource(R.string.period_custom),
+        7 to stringResource(R.string.p_7d),
+        30 to stringResource(R.string.p_30d),
+        90 to stringResource(R.string.p_90d),
+        365 to stringResource(R.string.p_1y),
+        0 to stringResource(R.string.p_all),
+        PERIOD_CUSTOM to stringResource(R.string.p_custom),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ConnectedButtonGroup(options, period, { if (it == PERIOD_CUSTOM) dialog = true else onPeriod(it) })

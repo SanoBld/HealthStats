@@ -88,7 +88,7 @@ fun StepsCard(settings: AppSettings, days: List<DayStat>, today: LocalDate, modi
                 }
             }
             if (week.any { it > 0 }) {
-                BarChart(week.map { it.toFloat() }, labels, LocalContentColor.current, sel, { sel = it }, height = 120.dp, yLabel = { fmtInt(it.toInt()) })
+                BarChart(week.map { it.toFloat() }, labels, ChartColors.steps(), sel, { sel = it }, height = 120.dp, yLabel = { fmtInt(it.toInt()) })
             }
         }
     }
@@ -128,7 +128,7 @@ fun WeekCard(workoutDays: Set<LocalDate>, count: Int, goal: Int, totalSec: Long,
                     }
                 }
             }
-            WavyProgress(if (goal > 0) count.toFloat() / goal else 0f, color = MaterialTheme.colorScheme.tertiary)
+            WavyProgress(if (goal > 0) count.toFloat() / goal else 0f, color = ChartColors.workouts().let { if (LocalChartThemed.current) MaterialTheme.colorScheme.tertiary else it })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricTile(stringResource(R.string.detail_duration), fmtDuration(totalSec), Modifier.weight(1f), tint = tileTint())
                 if (distanceM > 0) MetricTile(stringResource(R.string.detail_distance), fmtDistance(distanceM), Modifier.weight(1f), tint = tileTint())
@@ -181,7 +181,12 @@ fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier, onOpen: () -> Unit 
                 }
             }
             if (nights.size >= 2) {
-                BarChart(nights.map { it.totalMin / 60f }, labels, LocalContentColor.current, sel, { sel = it }, height = 130.dp, yLabel = { fmtDuration((it * 3600).toLong()) })
+                BarChart(
+                    nights.map { it.totalMin / 60f }, labels, sc[0], sel, { sel = it }, height = 130.dp,
+                    yLabel = { fmtDuration((it * 3600).toLong()) },
+                    segments = nights.map { listOf(it.deepMin / 60f, it.remMin / 60f, it.lightMin / 60f) },
+                    segmentColors = listOf(sc[0], sc[1], sc[2]),
+                )
             }
         }
     }
@@ -211,7 +216,7 @@ fun HeartCard(m: BodyMetrics, today: LocalDate, modifier: Modifier = Modifier, o
         value = (valueAt(xs, ys, cursor) ?: ys.lastOrNull())?.let { "${it.toInt()} bpm" },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (ys.size >= 2) LineChart(xs, ys, LocalContentColor.current, cursor, { cursor = it }, height = 140.dp, yLabel = { "${it.toInt()} bpm" })
+            if (ys.size >= 2) LineChart(xs, ys, ChartColors.heart(), cursor, { cursor = it }, height = 140.dp, yLabel = { "${it.toInt()} bpm" })
             val tiles = buildList {
                 todayHr?.let {
                     add(lAvg to "${it.avg} bpm")
@@ -252,7 +257,7 @@ fun BodyCard(m: BodyMetrics, modifier: Modifier = Modifier, onOpen: () -> Unit =
         value = (sel ?: w.lastOrNull())?.let { String.format(Locale.getDefault(), "%.1f kg", it.value) + (if (sel != null) " · " + fmtDate(it.time) else "") },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (ys.size >= 2) LineChart(xs, ys, ChartColors.accent(MaterialTheme.colorScheme.tertiary), cursor, { cursor = it }, height = 140.dp, yLabel = { String.format(Locale.getDefault(), "%.1f kg", it) })
+            if (ys.size >= 2) LineChart(xs, ys, ChartColors.weight(), cursor, { cursor = it }, height = 140.dp, yLabel = { String.format(Locale.getDefault(), "%.1f kg", it) })
             val tiles = buildList {
                 if (w.isNotEmpty() && ys.size < 2) add(lWeight to String.format(Locale.getDefault(), "%.1f kg", w.last().value))
                 vo2?.let { add(lVo2 to String.format(Locale.getDefault(), "%.1f", it.value)) }
