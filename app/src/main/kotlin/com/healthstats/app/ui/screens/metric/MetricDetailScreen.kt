@@ -287,7 +287,7 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
                 val shape = groupedShape(i, rows.size)
                 val night = nightsByDay[date]
                 Card(
-                    Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     onClick = { detail = date },
                     shape = shape,
