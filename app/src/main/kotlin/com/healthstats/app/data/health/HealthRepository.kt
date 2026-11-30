@@ -214,9 +214,9 @@ class HealthRepository(
             progress(0.2f, 2)
 
             // 2) Daily totals: steps, distance, calories (20 - 50 %)
-            val earliest = synchronized(rawLock) { raw.minOfOrNull { it.start } } ?: now
-            val from = if (incremental) since else maxOf(now - 5 * 365 * DAY_MS, minOf(earliest, now - 365 * DAY_MS))
-            val fresh = withTimeoutOrNull(180_000) { hc.daily(from, now) { f -> progress(0.2f + 0.3f * f) } } ?: emptyList()
+            // No limit: a full import starts at the very first data in Health Connect
+            val from = if (incremental) since else minOf(hc.firstDataMs(), synchronized(rawLock) { raw.minOfOrNull { it.start } } ?: now)
+            val fresh = withTimeoutOrNull(600_000) { hc.daily(from, now) { f -> progress(0.2f + 0.3f * f) } } ?: emptyList()
             val fromDay = Instant.ofEpochMilli(from).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
             val merged = when {
                 fresh.isEmpty() -> prev.days // never wipe saved data when a read fails
@@ -228,7 +228,7 @@ class HealthRepository(
             progress(0.5f, 3)
 
             // 3) Sleep, resting heart rate, weight, HRV, oxygen, VO2 max (50 - 60 %)
-            val metrics = withTimeoutOrNull(90_000) { hc.metrics(if (incremental) since else null) }
+            val metrics = withTimeoutOrNull(300_000) { hc.metrics(if (incremental) since else null) }
             if (metrics != null) {
                 _state.update { it.copy(metrics = if (incremental) mergeMetrics(it.metrics, metrics, since) else metrics) }
             }

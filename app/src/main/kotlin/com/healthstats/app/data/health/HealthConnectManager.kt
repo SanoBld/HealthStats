@@ -77,6 +77,26 @@ class HealthConnectManager(private val ctx: Context) {
         return if (hasHistory) startMs else maxOf(startMs, System.currentTimeMillis() - 29L * 24 * 3600 * 1000)
     }
 
+    private suspend fun <T : Record> firstOf(type: KClass<T>, fromMs: Long, toMs: Long, time: (T) -> Long): Long? = safe {
+        client.readRecords(
+            ReadRecordsRequest(type, range(fromMs, toMs), ascendingOrder = true, pageSize = 1)
+        ).records.firstOrNull()?.let(time)
+    }
+
+    /** Date of the oldest data in Health Connect (steps, workouts, sleep, weight, heart rate). Falls back to one year ago. */
+    suspend fun firstDataMs(): Long {
+        val now = System.currentTimeMillis()
+        val floor = clampStart(0L)
+        val found = listOfNotNull(
+            firstOf(StepsRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(ExerciseSessionRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(SleepSessionRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(WeightRecord::class, floor, now) { it.time.toEpochMilli() },
+            firstOf(HeartRateRecord::class, floor, now) { it.startTime.toEpochMilli() },
+        )
+        return found.minOrNull() ?: (now - 365L * 86_400_000L)
+    }
+
     // ---- Workouts ----
 
     /** All exercise sessions, without stats (fast). Stats come later with [stats]. */
@@ -336,34 +356,51 @@ class HealthConnectManager(private val ctx: Context) {
         val now = System.currentTimeMillis()
         val day = 86_400_000L
         // A full import reads long windows, an incremental sync only the days since the last sync
-        val f60 = clampStart(sinceMs ?: (now - 365 * day))
-        val f365 = clampStart(sinceMs ?: (now - 365 * day))
+        // Full import: everything since the very first data in Health Connect
+        val start = sinceMs ?: firstDataMs()
+        val f60 = clampStart(start)
+        val f365 = f60
         val sleep = safe { sleepNights(f60, now) } ?: emptyList()
         val rhr = safe { records(RestingHeartRateRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.beatsPerMinute.toDouble()) } } ?: emptyList()
         val weight = safe { records(WeightRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.weight.inKilograms) } } ?: emptyList()
         val hrv = safe { records(HeartRateVariabilityRmssdRecord::class, f60, now) { TimedValue(it.time.toEpochMilli(), it.heartRateVariabilityMillis) } } ?: emptyList()
         val spo2 = safe { records(OxygenSaturationRecord::class, f60, now) { TimedValue(it.time.toEpochMilli(), it.percentage.value) } } ?: emptyList()
         val vo2 = safe { records(Vo2MaxRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.vo2MillilitersPerMinuteKilogram) } } ?: emptyList()
-        val hrDays = safe {
+        val hrDays = ArrayList<HrDay>()
+        run {
             val zone = ZoneId.systemDefault()
-            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampStart(sinceMs ?: (now - 180 * day))), zone).toLocalDate().atStartOfDay()
+            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(f60), zone).toLocalDate().atStartOfDay()
             val to = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone).toLocalDate().plusDays(1).atStartOfDay()
-            client.aggregateGroupByPeriod(
-                AggregateGroupByPeriodRequest(
-                    metrics = setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX),
-                    timeRangeFilter = TimeRangeFilter.between(from, to),
-                    timeRangeSlicer = Period.ofDays(1),
-                )
-            ).mapNotNull { g ->
-                val avg = g.result[HeartRateRecord.BPM_AVG] ?: return@mapNotNull null
-                HrDay(
-                    g.startTime.toLocalDate().toEpochDay(),
-                    avg.toInt(),
-                    (g.result[HeartRateRecord.BPM_MIN] ?: 0L).toInt(),
-                    (g.result[HeartRateRecord.BPM_MAX] ?: 0L).toInt(),
-                )
+            var a = from
+            while (a.isBefore(to)) {
+                val next = a.plusDays(120)
+                val b = if (next.isBefore(to)) next else to
+                val chunkStart = a
+                val res = withTimeoutOrNull(25_000) {
+                    safe {
+                        client.aggregateGroupByPeriod(
+                            AggregateGroupByPeriodRequest(
+                                metrics = setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX),
+                                timeRangeFilter = TimeRangeFilter.between(chunkStart, b),
+                                timeRangeSlicer = Period.ofDays(1),
+                            )
+                        )
+                    }
+                }
+                res?.forEach { g ->
+                    val avg = g.result[HeartRateRecord.BPM_AVG] ?: return@forEach
+                    hrDays.add(
+                        HrDay(
+                            g.startTime.toLocalDate().toEpochDay(),
+                            avg.toInt(),
+                            (g.result[HeartRateRecord.BPM_MIN] ?: 0L).toInt(),
+                            (g.result[HeartRateRecord.BPM_MAX] ?: 0L).toInt(),
+                        )
+                    )
+                }
+                a = b
             }
-        } ?: emptyList()
+        }
         return BodyMetrics(sleep, rhr, weight, hrv, spo2, vo2, hrDays)
     }
 
