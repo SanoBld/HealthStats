@@ -60,10 +60,21 @@ class WorkoutViewModel(private val c: AppContainer, private val id: String) : Vi
             val w = workout.filterNotNull().first()
             val settings = c.settings.flow.first()
             coroutineScope {
-                launch { loadRoute(w, settings) }
-                launch { loadHeartRate(w, settings) }
-                launch { loadSpeedPower(w) }
+                launch { guarded { loadRoute(w, settings) } }
+                launch { guarded { loadHeartRate(w, settings) } }
+                launch { guarded { loadSpeedPower(w) } }
             }
+        }
+    }
+
+    /** A failing read (permission, network, bad record) only hides that chart: it must never close the app. */
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _detail.update { it.copy(routeLoading = false) }
         }
     }
 
@@ -80,7 +91,7 @@ class WorkoutViewModel(private val c: AppContainer, private val id: String) : Vi
     /** Called with what Android gives back after the user approved the route. */
     fun onConsentResult(route: ExerciseRoute?) {
         if (route == null) return
-        val pts = c.repository.pointsOf(route)
+        val pts = try { c.repository.pointsOf(route) } catch (e: Exception) { return }
         if (pts.size < 2) return
         c.repository.saveRoute(id, pts)
         _detail.update { it.copy(route = pts, consentId = null) }

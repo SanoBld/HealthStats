@@ -1,6 +1,9 @@
 package com.healthstats.app.ui.components
 
+import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color as AColor
+import android.view.View
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
@@ -11,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.healthstats.app.data.model.RoutePoint
 import com.healthstats.app.util.thin
@@ -55,91 +59,115 @@ fun RouteMap(
             .map { GeoPoint(it.lat, it.lng) }
     }
 
-    AndroidView(
+    AndroidView<View>(
         factory = { ctx ->
-            MapView(ctx).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
-                setMultiTouchControls(true)
-                isTilesScaledToDpi = true
-                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-                // Let the map move inside a scrolling screen
-                setOnTouchListener { v, ev ->
-                    if (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE) {
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                    }
-                    false
-                }
-                val map = this
-                val obs = LifecycleEventObserver { _, e ->
-                    when (e) {
-                        Lifecycle.Event.ON_RESUME -> map.onResume()
-                        Lifecycle.Event.ON_PAUSE -> map.onPause()
-                        else -> {}
-                    }
-                }
-                owner.lifecycle.addObserver(obs)
-                tag = MapHolder(obs)
-                onResume()
-            }
+            // A map that cannot start must never take the whole app down: show an empty view instead
+            try { buildMap(ctx, owner) } catch (e: Throwable) { View(ctx) }
         },
         modifier = modifier,
-        onRelease = { m ->
+        onRelease = { v ->
             // The view detaches itself from the window (osmdroid stops its threads there): only forget the observer
-            (m.tag as? MapHolder)?.let { owner.lifecycle.removeObserver(it.observer) }
+            (v.tag as? MapHolder)?.let { owner.lifecycle.removeObserver(it.observer) }
         },
-        update = { m ->
+        update = { v ->
+            val m = v as? MapView ?: return@AndroidView
             val h = m.tag as? MapHolder ?: return@AndroidView
-            m.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
-            if (h.geoRef !== geo || h.color != lineColor || h.line == null) {
-                h.geoRef = geo
-                h.color = lineColor
-                val line = Polyline().apply {
-                    setPoints(geo)
-                    outlinePaint.color = lineColor
-                    outlinePaint.strokeWidth = 10f
-                    outlinePaint.strokeCap = Paint.Cap.ROUND
-                }
-                val dot = Marker(m).apply {
-                    setInfoWindow(null)
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    icon = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(AColor.WHITE)
-                        setStroke(7, lineColor)
-                        setSize(40, 40)
-                    }
-                }
-                h.line = line
-                h.dot = dot
-                m.overlays.clear()
-                m.overlays.add(line)
-                m.overlays.add(dot)
-                if (geo.isNotEmpty()) {
-                    m.post {
-                        try {
-                            val box = BoundingBox.fromGeoPoints(geo)
-                            if (geo.size >= 2 && (box.latitudeSpan > 1e-5 || box.longitudeSpan > 1e-5)) {
-                                m.zoomToBoundingBox(box, false, 90)
-                            } else {
-                                m.controller.setZoom(17.0)
-                                m.controller.setCenter(geo.first())
-                            }
-                        } catch (e: Exception) {
-                            // a map that is not zoomed is better than a crash
-                        }
-                    }
-                }
+            try {
+                updateMap(m, h, geo, lineColor, dark, marker)
+            } catch (e: Throwable) {
+                // never crash because of the map
             }
-            val dot = h.dot
-            if (dot != null) {
-                if (marker != null && marker.lat.isFinite() && marker.lng.isFinite()) {
-                    dot.position = GeoPoint(marker.lat, marker.lng)
-                    dot.isEnabled = true
-                } else {
-                    dot.isEnabled = false
-                }
-            }
-            m.invalidate()
         },
     )
+}
+
+/** A MapView that swallows drawing / touch errors of osmdroid (a broken tile must not close the app). */
+private class SafeMapView(ctx: Context) : MapView(ctx) {
+    override fun dispatchDraw(canvas: Canvas) {
+        try { super.dispatchDraw(canvas) } catch (e: Throwable) { /* ignore */ }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        try { super.dispatchTouchEvent(ev) } catch (e: Throwable) { false }
+}
+
+private fun buildMap(ctx: Context, owner: LifecycleOwner): MapView =
+    SafeMapView(ctx).apply {
+        setTileSource(TileSourceFactory.MAPNIK)
+        setMultiTouchControls(true)
+        isTilesScaledToDpi = true
+        zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+        // Let the map move inside a scrolling screen
+        setOnTouchListener { v, ev ->
+            if (ev.action == MotionEvent.ACTION_DOWN || ev.action == MotionEvent.ACTION_MOVE) {
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            false
+        }
+        val map = this
+        val obs = LifecycleEventObserver { _, e ->
+            try {
+                when (e) {
+                    Lifecycle.Event.ON_RESUME -> map.onResume()
+                    Lifecycle.Event.ON_PAUSE -> map.onPause()
+                    else -> {}
+                }
+            } catch (t: Throwable) { /* ignore */ }
+        }
+        owner.lifecycle.addObserver(obs)
+        tag = MapHolder(obs)
+    }
+
+private fun updateMap(m: MapView, h: MapHolder, geo: List<GeoPoint>, lineColor: Int, dark: Boolean, marker: RoutePoint?) {
+    m.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
+    if (h.geoRef !== geo || h.color != lineColor || h.line == null) {
+        h.geoRef = geo
+        h.color = lineColor
+        val line = Polyline().apply {
+            setPoints(geo)
+            outlinePaint.color = lineColor
+            outlinePaint.strokeWidth = 10f
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+        }
+        val dot = Marker(m).apply {
+            setInfoWindow(null)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            icon = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(AColor.WHITE)
+                setStroke(7, lineColor)
+                setSize(40, 40)
+            }
+        }
+        h.line = line
+        h.dot = dot
+        m.overlays.clear()
+        m.overlays.add(line)
+        m.overlays.add(dot)
+        if (geo.isNotEmpty()) {
+            m.post {
+                try {
+                    val box = BoundingBox.fromGeoPoints(geo)
+                    if (geo.size >= 2 && (box.latitudeSpan > 1e-5 || box.longitudeSpan > 1e-5)) {
+                        m.zoomToBoundingBox(box, false, 90)
+                    } else {
+                        m.controller.setZoom(17.0)
+                        m.controller.setCenter(geo.first())
+                    }
+                } catch (e: Throwable) {
+                    // a map that is not zoomed is better than a crash
+                }
+            }
+        }
+    }
+    val dot = h.dot
+    if (dot != null) {
+        if (marker != null && marker.lat.isFinite() && marker.lng.isFinite()) {
+            dot.position = GeoPoint(marker.lat, marker.lng)
+            dot.isEnabled = true
+        } else {
+            dot.isEnabled = false
+        }
+    }
+    m.invalidate()
 }
