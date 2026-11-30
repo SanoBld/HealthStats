@@ -100,6 +100,7 @@ private enum class HcDialog { Denied, Update, Unavailable }
 @Composable
 fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
     val nav = rememberNavController()
+    com.healthstats.app.ui.components.LastCrashDialog()
     val health by vm.health.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     var hcDialog by remember { mutableStateOf<HcDialog?>(null) }
