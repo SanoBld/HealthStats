@@ -15,6 +15,7 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 osmdroid = "6.1.20"
 junit = "4.13.2"
+materialKolor = "6.0.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -35,6 +36,7 @@ compose-animation = { module = "androidx.compose.animation:animation", version.r
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 osmdroid = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
+material-kolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

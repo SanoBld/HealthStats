@@ -263,4 +263,21 @@ Heart drift compares the second half of the workout to the first. Under 5 % mean
     <string name="set_crash_hint">Send this text to find the bug.</string>
     <string name="set_crash_copy">Copy</string>
     <string name="set_crash_clear">Delete</string>
+    <string name="details">Details</string>
+    <string name="period_custom">Custom</string>
+    <string name="set_charts">Charts</string>
+    <string name="set_chart_themed">Charts use the app colors</string>
+    <string name="set_chart_themed_sub">Same accent everywhere, only the shades change.</string>
+    <string name="set_chart_smooth">Smooth curves</string>
+    <string name="set_chart_smooth_sub">Removes sharp spikes.</string>
+    <string name="set_chart_period">Default period</string>
+    <string name="set_dynamic_sub">Colors follow your wallpaper.</string>
+    <string name="set_pure_black_sub">True black in dark theme.</string>
+    <string name="set_sport_colors_sub">Each sport has its own color.</string>
+    <string name="set_haptics_sub">Light vibrations when you touch.</string>
+    <string name="md_latest">Latest</string>
+    <string name="md_min">Min</string>
+    <string name="md_max">Max</string>
+    <string name="md_entries">Measurements</string>
+    <string name="set_theme">Theme</string>
 </resources>

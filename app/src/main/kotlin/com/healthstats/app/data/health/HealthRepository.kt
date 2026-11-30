@@ -12,6 +12,7 @@ import com.healthstats.app.data.model.Workout
 import com.healthstats.app.data.remote.IntervalsClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +29,21 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** One line of the sync journal. [code] says what happened, [a] and [b] are numbers for the text. */
+data class SyncLogLine(val time: Long, val code: Int, val a: Int = 0, val b: Int = 0, val text: String = "") {
+    companion object {
+        const val START_FULL = 1
+        const val START_INCREMENTAL = 2
+        const val WORKOUTS = 3
+        const val DAYS = 4
+        const val METRICS = 5
+        const val STATS = 6
+        const val DONE = 7
+        const val ERROR = 8
+        const val CANCELLED = 9
+    }
+}
+
 data class SyncError(val timeout: Boolean, val detail: String = "")
 
 /** What the screens read. [loading] = first read in progress; [enriching] = stats of each workout are still coming. */
@@ -37,6 +53,9 @@ data class HealthState(
     val metrics: BodyMetrics = BodyMetrics(),
     val progress: Float = 0f,                  // 0..1 of the whole sync
     val granted: Set<String> = emptySet(),
+    val syncLog: List<SyncLogLine> = emptyList(), // newest first
+    val syncIncremental: Boolean = false,
+    val syncSince: Long = 0L,
     val loading: Boolean = false,
     val loadingStage: Int = 0,                 // 1 workouts, 2 daily totals, 3 sleep/heart/body, 4 workout stats
     val enriching: Boolean = false,
@@ -71,6 +90,7 @@ class HealthRepository(
     private val routes = ConcurrentHashMap<String, List<RoutePoint>>()
     private val running = AtomicBoolean(false) // only one sync at a time
     @Volatile private var fullSyncAt = 0L
+    @Volatile private var syncJob: Job? = null
 
     private fun setRaw(f: (List<Workout>) -> List<Workout>) = synchronized(rawLock) {
         raw = f(raw)
@@ -121,7 +141,7 @@ class HealthRepository(
         val s = _state.value
         if (s.loading || !s.permitted || s.status != HcStatus.Available) return
         if (!running.compareAndSet(false, true)) return
-        scope.launch {
+        syncJob = scope.launch {
             try {
                 runSync()
             } finally {
@@ -133,6 +153,15 @@ class HealthRepository(
 
     private fun progress(p: Float, stage: Int = -1) {
         _state.update { it.copy(progress = p.coerceIn(0f, 1f), loadingStage = if (stage >= 0) stage else it.loadingStage) }
+    }
+
+    private fun log(code: Int, a: Int = 0, b: Int = 0, text: String = "") {
+        _state.update { it.copy(syncLog = (listOf(SyncLogLine(System.currentTimeMillis(), code, a, b, text)) + it.syncLog).take(40)) }
+    }
+
+    /** Stops the sync that is running (what was already read is kept). */
+    fun cancelSync() {
+        syncJob?.cancel()
     }
 
     /** Forget the "last full import" date: the next sync reads everything again. */
@@ -161,12 +190,13 @@ class HealthRepository(
      * Other syncs: read only what happened since the last sync (3 days of overlap) and merge it into the saved data.
      */
     private suspend fun runSync() {
-        _state.update { it.copy(loading = true, loadingStage = 1, progress = 0.02f, error = null, statsDone = 0, statsTotal = 0) }
         val now = System.currentTimeMillis()
         val prev = _state.value
         val incremental = prev.lastSync > 0 && fullSyncAt > 0 && now - fullSyncAt < 14 * DAY_MS &&
             synchronized(rawLock) { raw.isNotEmpty() }
         val since = if (incremental) prev.lastSync - 3 * DAY_MS else 0L
+        _state.update { it.copy(loading = true, loadingStage = 1, progress = 0.02f, error = null, statsDone = 0, statsTotal = 0, syncIncremental = incremental, syncSince = since) }
+        log(if (incremental) SyncLogLine.START_INCREMENTAL else SyncLogLine.START_FULL)
         try {
             // 1) Workouts, no stats yet: the list shows up at once (0 - 20 %)
             val sessions = withTimeout(90_000) { hc.sessions(since, now) }
@@ -180,6 +210,7 @@ class HealthRepository(
                     } else n
                 }
             }
+            log(SyncLogLine.WORKOUTS, sessions.size)
             progress(0.2f, 2)
 
             // 2) Daily totals: steps, distance, calories (20 - 50 %)
@@ -193,6 +224,7 @@ class HealthRepository(
                 else -> fresh
             }
             _state.update { it.copy(days = merged.sortedBy { d -> d.epochDay }, lastSync = now) }
+            log(SyncLogLine.DAYS, fresh.size)
             progress(0.5f, 3)
 
             // 3) Sleep, resting heart rate, weight, HRV, oxygen, VO2 max (50 - 60 %)
@@ -200,6 +232,7 @@ class HealthRepository(
             if (metrics != null) {
                 _state.update { it.copy(metrics = if (incremental) mergeMetrics(it.metrics, metrics, since) else metrics) }
             }
+            log(SyncLogLine.METRICS, metrics?.sleep?.size ?: 0, metrics?.hrDays?.size ?: 0)
             _state.update { it.copy(loading = false) }
             progress(0.6f)
             if (!incremental) fullSyncAt = now
@@ -209,12 +242,16 @@ class HealthRepository(
             enrich()
             persist()
             progress(1f)
+            log(SyncLogLine.DONE)
         } catch (e: TimeoutCancellationException) {
             _state.update { it.copy(error = SyncError(timeout = true)) }
+            log(SyncLogLine.ERROR, text = "timeout")
         } catch (e: CancellationException) {
+            log(SyncLogLine.CANCELLED)
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(error = SyncError(timeout = false, detail = e.message ?: e.javaClass.simpleName)) }
+            log(SyncLogLine.ERROR, text = e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -222,6 +259,7 @@ class HealthRepository(
         val pending = synchronized(rawLock) { raw.filter { !it.statsDone }.sortedByDescending { it.start } }
         if (pending.isEmpty()) return
         _state.update { it.copy(enriching = true, loadingStage = 4, statsDone = 0, statsTotal = pending.size) }
+        log(SyncLogLine.STATS, 0, pending.size)
         var done = 0
         for (chunk in pending.chunked(6)) {
             val results = coroutineScope {

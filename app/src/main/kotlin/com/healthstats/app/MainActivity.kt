@@ -8,7 +8,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.runtime.DisposableEffect
+import com.healthstats.app.ui.components.LocalChartSmooth
+import com.healthstats.app.ui.components.LocalChartThemed
 import com.healthstats.app.ui.components.LocalHapticsEnabled
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -32,7 +35,9 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings
             if (s != null) {
-                HealthStatsTheme(mode = s.theme, dynamic = s.dynamicColor, pureBlack = s.pureBlack) {
+                HealthStatsTheme(mode = s.theme, dynamic = s.dynamicColor, pureBlack = s.pureBlack,
+                    seed = ComposeColor(s.accentSeed), palette = s.paletteStyle, contrast = s.contrast,
+                ) {
                     val dark = isDarkFor(s.theme)
                     DisposableEffect(dark) {
                         enableEdgeToEdge(
@@ -41,7 +46,11 @@ class MainActivity : ComponentActivity() {
                         )
                         onDispose { }
                     }
-                    CompositionLocalProvider(LocalHapticsEnabled provides s.haptics) { AppNavHost(vm, s) }
+                    CompositionLocalProvider(
+                        LocalHapticsEnabled provides s.haptics,
+                        LocalChartThemed provides s.chartThemed,
+                        LocalChartSmooth provides s.chartSmooth,
+                    ) { AppNavHost(vm, s) }
                 }
             }
         }

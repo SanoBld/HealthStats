@@ -49,6 +49,8 @@ import com.healthstats.app.data.model.Workout
 import com.healthstats.app.data.model.sourceLabel
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.BarChart
+import com.healthstats.app.ui.components.ChartColors
+import com.healthstats.app.ui.components.LocalChartThemed
 import com.healthstats.app.ui.components.BigPillButton
 import com.healthstats.app.ui.components.ExplainedCard
 import com.healthstats.app.ui.components.LineChart
@@ -75,7 +77,6 @@ import com.healthstats.app.util.routeFractions
 import com.healthstats.app.util.splitsOf
 import com.healthstats.app.viewmodel.WorkoutViewModel
 
-private val ZoneColors = listOf(Color(0xFF8E8E93), Color(0xFF34C759), Color(0xFFFFCC00), Color(0xFFFF9500), Color(0xFFFF3B30))
 private val FootSports = setOf(56, 57, 79, 37)
 private val BikeSports = setOf(8, 9)
 
@@ -92,7 +93,11 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val workout: Workout? = w
-    val lineColor = (if (settings.sportColors) workout?.sport?.color else null) ?: MaterialTheme.colorScheme.primary
+    val themed = LocalChartThemed.current
+    val lineColor = (if (settings.sportColors && !themed) workout?.sport?.color else null) ?: MaterialTheme.colorScheme.primary
+    val zoneColors = ChartColors.zones()
+    val heartColor = ChartColors.heart()
+    val powerColor = ChartColors.accent(Color(0xFFFFB800))
     val splits = remember(d.route) { splitsOf(d.route) }
     val derived = remember(d.route) { derivedSpeed(d.route) }
     val elevation = remember(d.route) { elevationOf(d.route) }
@@ -108,8 +113,35 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
     val lMin = stringResource(R.string.detail_hr_min)
 
     AppScreen(workout?.sport?.name ?: "", onBack = onBack) { inner ->
+    Column(Modifier.padding(inner)) {
+        // The map stays at the top while you scroll the charts, and moves with the chart cursor
+        if (workout != null) {
+            if (d.routeLoading) {
+                SkeletonBox(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(220.dp))
+            } else if (d.route.isNotEmpty()) {
+                val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
+                RouteMap(
+                    points = d.route,
+                    marker = marker,
+                    lineColor = lineColor.toArgb(),
+                    dark = isDarkFor(settings.theme),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(220.dp).clip(RoundedCornerShape(28.dp)),
+                )
+            } else if (d.consentId != null) {
+                Card(
+                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
+                        BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
+                    }
+                }
+            }
+        }
     LazyColumn(
-        Modifier.padding(inner),
+        Modifier.weight(1f),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -155,35 +187,6 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
         }
         item { TileGrid(tiles) }
 
-        // Map: only when there is a route. No pop-up, just a placeholder while it loads.
-        if (d.routeLoading) {
-            item { SkeletonBox(Modifier.fillMaxWidth().height(280.dp)) }
-        } else if (d.route.isNotEmpty()) {
-            item {
-                val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
-                RouteMap(
-                    points = d.route,
-                    marker = marker,
-                    lineColor = lineColor.toArgb(),
-                    dark = isDarkFor(settings.theme),
-                    modifier = Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(32.dp)),
-                )
-            }
-        } else if (d.consentId != null) {
-            item {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
-                        BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
-                    }
-                }
-            }
-        }
-
         val span = (workout.end - workout.start).coerceAtLeast(1L).toFloat()
         fun xsOf(list: List<TimedValue>) = list.map { ((it.time - workout.start) / span).coerceIn(0f, 1f) }
 
@@ -195,8 +198,11 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 ExplainedCard(
                     title = stringResource(R.string.detail_hr),
                     explanation = stringResource(R.string.detail_hr_expl),
-                    value = valueAt(xs, ys, cursor)?.let { "${it.toInt()} bpm" },
-                ) { LineChart(xs, ys, Color(0xFFFF3B30), cursor, { cursor = it }) }
+                ) { LineChart(
+                    xs, ys, heartColor, cursor, { cursor = it },
+                    yLabel = { "${it.toInt()} bpm" },
+                    xLabel = { f -> fmtDuration((f * workout.durationSec).toLong()) },
+                ) }
             }
 
             // 2) Time in each zone
@@ -215,7 +221,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                                     Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                                         Box(
                                             Modifier.fillMaxWidth((sec.toFloat() / total).coerceIn(0.01f, 1f)).height(14.dp)
-                                                .clip(RoundedCornerShape(7.dp)).background(ZoneColors[i])
+                                                .clip(RoundedCornerShape(7.dp)).background(zoneColors[i])
                                         )
                                     }
                                     Text(fmtDuration(sec), Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -236,7 +242,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                         title = stringResource(R.string.detail_hist),
                         explanation = stringResource(R.string.detail_hist_expl),
                         value = if (sel != null && sel in vals.indices) "${labels[sel]} bpm · ${fmtDuration(d.hrHist[sel].second)}" else null,
-                    ) { BarChart(vals, labels, Color(0xFFFF3B30), histSel, { histSel = it }) }
+                    ) { BarChart(vals, labels, heartColor, histSel, { histSel = it }, yLabel = { fmtDuration((it * 60).toLong()) }) }
                 }
             }
 
@@ -272,8 +278,13 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 ExplainedCard(
                     title = stringResource(R.string.detail_speed_chart),
                     explanation = stringResource(R.string.detail_speed_expl),
-                    value = valueAt(xs, ys, cursor)?.let { v -> if (foot && v > 0.5f) fmtPace(60.0 / v) else fmtSpeed(v.toDouble()) },
-                ) { LineChart(xs, ys, lineColor, cursor, { cursor = it }) }
+                ) {
+                    LineChart(
+                        xs, ys, lineColor, cursor, { cursor = it },
+                        yLabel = { v -> if (foot && v > 0.5f) fmtPace(60.0 / v) else fmtSpeed(v.toDouble()) },
+                        xLabel = { f -> fmtDuration((f * workout.durationSec).toLong()) },
+                    )
+                }
             }
         }
 
@@ -287,10 +298,13 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 ExplainedCard(
                     title = stringResource(R.string.detail_elev),
                     explanation = stringResource(R.string.detail_elev_expl),
-                    value = valueAt(xs, ys, cursor)?.let { "${it.toInt()} m" },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LineChart(xs, ys, lineColor, cursor, { cursor = it })
+                        LineChart(
+                            xs, ys, lineColor, cursor, { cursor = it },
+                            yLabel = { "${it.toInt()} m" },
+                            xLabel = { f -> fmtDuration((f * workout.durationSec).toLong()) },
+                        )
                         elevation?.let { (up, down) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 StatTile(stringResource(R.string.detail_gain), "+${up.toInt()} m", Modifier.weight(1f))
@@ -310,8 +324,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 ExplainedCard(
                     title = stringResource(R.string.detail_power),
                     explanation = stringResource(R.string.detail_power_expl),
-                    value = valueAt(xs, ys, cursor)?.let { "${it.toInt()} W" },
-                ) { LineChart(xs, ys, Color(0xFFFFB800), cursor, { cursor = it }) }
+                ) { LineChart(xs, ys, powerColor, cursor, { cursor = it }, yLabel = { "${it.toInt()} W" }, xLabel = { f -> fmtDuration((f * workout.durationSec).toLong()) }) }
             }
         }
 
@@ -356,6 +369,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
     }
 }

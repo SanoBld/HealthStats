@@ -10,6 +10,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,12 +77,16 @@ fun CookieLoader(progress: Float?, modifier: Modifier = Modifier, size: Dp = 96.
     }
 }
 
+/** The app sets this to "open the sync details page"; tapping a loader calls it. */
+val LocalOpenSync = androidx.compose.runtime.compositionLocalOf<() -> Unit> { {} }
+
 /** Loader that fills the page, used only when the page has nothing to show yet. */
 @Composable
 fun FullLoader(progress: Float?, text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            CookieLoader(progress, size = 140.dp)
+            val open = LocalOpenSync.current
+            CookieLoader(progress, size = 140.dp, modifier = Modifier.clip(CircleShape).clickable { open() })
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -91,7 +97,8 @@ fun FullLoader(progress: Float?, text: String, modifier: Modifier = Modifier) {
 fun RowScope.SyncAction(health: HealthState, hidden: Boolean, onSync: () -> Unit) {
     if (hidden) return
     if (health.syncing) {
-        CookieLoader(health.progress, size = 44.dp, modifier = Modifier.padding(end = 8.dp))
+        val open = LocalOpenSync.current
+        CookieLoader(health.progress, size = 44.dp, modifier = Modifier.padding(end = 8.dp).clip(CircleShape).clickable { open() })
     } else if (health.permitted) {
         IconButton(onClick = onSync) { Icon(Icons.Rounded.Refresh, stringResource(R.string.sync_now)) }
     }

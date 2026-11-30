@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +58,9 @@ import com.healthstats.app.data.model.ChartMetric
 import com.healthstats.app.data.model.DayStat
 import com.healthstats.app.data.model.Workout
 import com.healthstats.app.ui.components.BarChart
+import com.healthstats.app.ui.components.ChartColors
+import com.healthstats.app.ui.components.PeriodPicker
+import com.healthstats.app.ui.components.rangeOf
 import com.healthstats.app.ui.components.EmptyState
 import com.healthstats.app.ui.components.StatTile
 import com.healthstats.app.util.fmtInt
@@ -69,16 +73,16 @@ import java.util.Locale
 
 private class Series(val values: List<Float>, val labels: List<String>, val windowDays: Int)
 
-private fun buildSeries(metric: ChartMetric, periodDays: Int, days: List<DayStat>, workouts: List<Workout>): Series {
+private fun buildSeries(metric: ChartMetric, startDate: LocalDate?, endDate: LocalDate, days: List<DayStat>, workouts: List<Workout>): Series {
     val zone = ZoneId.systemDefault()
     val loc = Locale.getDefault()
-    val today = LocalDate.now()
+    val today = endDate
     val byDay = days.associateBy { it.epochDay }
     val workoutsByDay = workouts.groupingBy { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate().toEpochDay() }.eachCount()
     val hrByDay = workouts.filter { it.hrAvg > 0 }.groupBy { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate().toEpochDay() }
         .mapValues { (_, l) -> l.map { it.hrAvg }.average() }
     val first = listOfNotNull(days.firstOrNull()?.epochDay, workouts.lastOrNull()?.let { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate().toEpochDay() }).minOrNull()
-    val start = if (periodDays > 0) today.minusDays(periodDays - 1L) else (first?.let { LocalDate.ofEpochDay(it) } ?: today.minusDays(29))
+    val start = (startDate ?: first?.let { LocalDate.ofEpochDay(it) } ?: today.minusDays(29)).let { if (it.isAfter(today)) today else it }
     val windowDays = (ChronoUnit.DAYS.between(start, today) + 1).toInt().coerceAtLeast(1)
     // 0 = day, 1 = week, 2 = month
     val mode = when {
@@ -130,16 +134,20 @@ private fun format(metric: ChartMetric, v: Float): String = when (metric) {
 }
 
 @Composable
-fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) -> Unit, onOpenSport: (Int) -> Unit, onSync: () -> Unit) {
+fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) -> Unit, onOpenSport: (Int) -> Unit, onSync: () -> Unit, defaultPeriod: Int = 30) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var metricIdx by rememberSaveable { mutableIntStateOf(0) }
-    var period by rememberSaveable { mutableIntStateOf(30) } // 0 = all
+    var period by rememberSaveable { mutableIntStateOf(defaultPeriod) } // 0 = all, -1 = custom
+    var customStart by rememberSaveable { mutableLongStateOf(0L) }
+    var customEnd by rememberSaveable { mutableLongStateOf(0L) }
+    val custom = if (customStart != 0L) customStart to customEnd else null
+    val range = remember(period, customStart, customEnd) { rangeOf(period, custom) }
     var selected by remember { mutableStateOf<Int?>(null) }
     val metric = ChartMetric.entries[metricIdx]
 
-    LaunchedEffect(metric, period) { selected = null }
-    val series = remember(metric, period, health.days, health.workouts) {
-        buildSeries(metric, period, health.days, health.workouts)
+    LaunchedEffect(metric, range) { selected = null }
+    val series = remember(metric, range, health.days, health.workouts) {
+        buildSeries(metric, range.first, range.second, health.days, health.workouts)
     }
     val color = when (metric) {
         ChartMetric.Kcal -> MaterialTheme.colorScheme.tertiary
@@ -149,7 +157,6 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
     val total = series.values.sum()
     val best = series.values.maxOrNull() ?: 0f
     val avg = if (metric == ChartMetric.Workouts) total / (series.windowDays / 7f).coerceAtLeast(1f) else total / series.windowDays
-    val periods = listOf(7 to R.string.charts_7d, 30 to R.string.charts_30d, 90 to R.string.charts_90d, 365 to R.string.charts_1y, 0 to R.string.act_all)
 
     val full = health.syncing && health.days.isEmpty() && health.workouts.isEmpty()
     val syncLabel = syncText(health)
@@ -163,7 +170,7 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ConnectedButtonGroup(ChartMetric.entries.map { it to stringResource(it.label) }, metric, { metricIdx = it.ordinal })
-        ConnectedButtonGroup(periods.map { it.first to stringResource(it.second) }, period, { period = it })
+        PeriodPicker(period, { period = it }, custom, { customStart = it.first; customEnd = it.second })
 
         if (series.values.isEmpty() || total <= 0f) {
             EmptyState(Icons.Rounded.BarChart, stringResource(R.string.charts_empty))
@@ -174,13 +181,7 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
                 shape = MaterialTheme.shapes.large,
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val sel = selected
-                    Text(
-                        if (sel != null && sel in series.values.indices) series.labels[sel] + " · " + format(metric, series.values[sel]) else " ",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    BarChart(series.values, series.labels, color, selected, { selected = it })
+                    BarChart(series.values, series.labels, ChartColors.accent(color), selected, { selected = it }, yLabel = { format(metric, it) })
                     Text(
                         stringResource(
                             when (metric) {
@@ -208,11 +209,11 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
             }
         }
 
-        val inPeriod = remember(health.workouts, period) {
-            if (period == 0) health.workouts else {
-                val from = LocalDate.now().minusDays(period - 1L).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                health.workouts.filter { it.start >= from }
-            }
+        val inPeriod = remember(health.workouts, range) {
+            val zone = ZoneId.systemDefault()
+            val from = range.first?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: Long.MIN_VALUE
+            val to = range.second.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            health.workouts.filter { it.start in from until to }
         }
         if (inPeriod.isNotEmpty()) {
             SportBreakdown(inPeriod, colored, onOpenSport)

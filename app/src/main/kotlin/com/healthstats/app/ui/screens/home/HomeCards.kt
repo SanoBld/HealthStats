@@ -36,6 +36,7 @@ import com.healthstats.app.data.local.AppSettings
 import com.healthstats.app.data.model.BodyMetrics
 import com.healthstats.app.data.model.DayStat
 import com.healthstats.app.ui.components.BarChart
+import com.healthstats.app.ui.components.ChartColors
 import com.healthstats.app.ui.components.ExplainedCard
 import com.healthstats.app.ui.components.LineChart
 import com.healthstats.app.ui.components.MetricTile
@@ -65,17 +66,17 @@ private val Awake = Color(0xFFFF9F0A)
 
 /** Steps of today (ring) and of the last 7 days (bars). */
 @Composable
-fun StepsCard(settings: AppSettings, days: List<DayStat>, today: LocalDate, modifier: Modifier = Modifier) {
+fun StepsCard(settings: AppSettings, days: List<DayStat>, today: LocalDate, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val stat = days.firstOrNull { it.epochDay == today.toEpochDay() }
     val week = remember(days, today) { (6 downTo 0).map { d -> days.firstOrNull { it.epochDay == today.toEpochDay() - d }?.steps ?: 0 } }
     val labels = remember(today) { (6 downTo 0).map { today.minusDays(it.toLong()).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) } }
     var sel by remember { mutableStateOf<Int?>(null) }
     ExplainedCard(
         modifier = modifier,
+        onDetails = onOpen,
         container = MaterialTheme.colorScheme.primaryContainer,
         title = stringResource(R.string.home_steps_today),
         explanation = stringResource(R.string.home_steps_expl),
-        value = sel?.let { labels[it] + " · " + fmtInt(week[it]) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -87,7 +88,7 @@ fun StepsCard(settings: AppSettings, days: List<DayStat>, today: LocalDate, modi
                 }
             }
             if (week.any { it > 0 }) {
-                BarChart(week.map { it.toFloat() }, labels, LocalContentColor.current, sel, { sel = it }, height = 100.dp)
+                BarChart(week.map { it.toFloat() }, labels, LocalContentColor.current, sel, { sel = it }, height = 120.dp, yLabel = { fmtInt(it.toInt()) })
             }
         }
     }
@@ -139,7 +140,7 @@ fun WeekCard(workoutDays: Set<LocalDate>, count: Int, goal: Int, totalSec: Long,
 
 /** Last night (stages) and the last 7 nights. */
 @Composable
-fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier) {
+fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val nights = remember(m.sleep) { m.sleep.takeLast(7) }
     if (nights.isEmpty()) return
     val zone = ZoneId.systemDefault()
@@ -147,18 +148,20 @@ fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier) {
     val labels = nights.map { fmt.format(Instant.ofEpochMilli(it.endMs).atZone(zone)) }
     var sel by remember { mutableStateOf<Int?>(null) }
     val shown = nights[sel ?: nights.lastIndex]
+    val sc = ChartColors.sleep()
     val stages = listOf(
-        Triple(stringResource(R.string.sleep_deep), shown.deepMin, Deep),
-        Triple(stringResource(R.string.sleep_rem), shown.remMin, Rem),
-        Triple(stringResource(R.string.sleep_light), shown.lightMin, Light),
-        Triple(stringResource(R.string.sleep_awake), shown.awakeMin, Awake),
+        Triple(stringResource(R.string.sleep_deep), shown.deepMin, sc[0]),
+        Triple(stringResource(R.string.sleep_rem), shown.remMin, sc[1]),
+        Triple(stringResource(R.string.sleep_light), shown.lightMin, sc[2]),
+        Triple(stringResource(R.string.sleep_awake), shown.awakeMin, sc[3]),
     ).filter { it.second > 0 }
     ExplainedCard(
         modifier = modifier,
+        onDetails = onOpen,
         container = MaterialTheme.colorScheme.secondaryContainer,
         title = stringResource(R.string.sleep_title),
         explanation = stringResource(R.string.sleep_expl),
-        value = (sel?.let { labels[it] + " · " } ?: "") + fmtDuration(shown.totalMin * 60),
+        value = fmtDuration(shown.totalMin * 60),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (stages.isNotEmpty()) {
@@ -178,7 +181,7 @@ fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier) {
                 }
             }
             if (nights.size >= 2) {
-                BarChart(nights.map { it.totalMin / 60f }, labels, LocalContentColor.current, sel, { sel = it }, height = 110.dp)
+                BarChart(nights.map { it.totalMin / 60f }, labels, LocalContentColor.current, sel, { sel = it }, height = 130.dp, yLabel = { fmtDuration((it * 3600).toLong()) })
             }
         }
     }
@@ -186,7 +189,7 @@ fun SleepCard(m: BodyMetrics, modifier: Modifier = Modifier) {
 
 /** Resting heart rate trend (or daily average) + today's heart rate. */
 @Composable
-fun HeartCard(m: BodyMetrics, today: LocalDate, modifier: Modifier = Modifier) {
+fun HeartCard(m: BodyMetrics, today: LocalDate, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val rest = remember(m.restingHr) { m.restingHr.takeLast(30) }
     val days = remember(m.hrDays) { m.hrDays.takeLast(30) }
     val useRest = rest.size >= 2
@@ -201,13 +204,14 @@ fun HeartCard(m: BodyMetrics, today: LocalDate, modifier: Modifier = Modifier) {
     val lHrv = stringResource(R.string.hrv_title)
     ExplainedCard(
         modifier = modifier,
+        onDetails = onOpen,
         container = MaterialTheme.colorScheme.errorContainer,
         title = stringResource(if (useRest) R.string.home_resting_hr else R.string.heart_avg_title),
         explanation = stringResource(if (useRest) R.string.heart_expl else R.string.heart_avg_expl),
         value = (valueAt(xs, ys, cursor) ?: ys.lastOrNull())?.let { "${it.toInt()} bpm" },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (ys.size >= 2) LineChart(xs, ys, LocalContentColor.current, cursor, { cursor = it }, height = 120.dp)
+            if (ys.size >= 2) LineChart(xs, ys, LocalContentColor.current, cursor, { cursor = it }, height = 140.dp, yLabel = { "${it.toInt()} bpm" })
             val tiles = buildList {
                 todayHr?.let {
                     add(lAvg to "${it.avg} bpm")
@@ -227,7 +231,7 @@ fun HeartCard(m: BodyMetrics, today: LocalDate, modifier: Modifier = Modifier) {
 
 /** Weight trend + VO2 max and oxygen. */
 @Composable
-fun BodyCard(m: BodyMetrics, modifier: Modifier = Modifier) {
+fun BodyCard(m: BodyMetrics, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val w = remember(m.weight) { m.weight.takeLast(60) }
     val vo2 = m.vo2.lastOrNull()
     val spo2 = m.spo2.lastOrNull()
@@ -241,13 +245,14 @@ fun BodyCard(m: BodyMetrics, modifier: Modifier = Modifier) {
     val lSpo2 = stringResource(R.string.spo2_title)
     ExplainedCard(
         modifier = modifier,
+        onDetails = onOpen,
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = stringResource(R.string.body_title),
         explanation = stringResource(R.string.body_expl),
         value = (sel ?: w.lastOrNull())?.let { String.format(Locale.getDefault(), "%.1f kg", it.value) + (if (sel != null) " · " + fmtDate(it.time) else "") },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (ys.size >= 2) LineChart(xs, ys, MaterialTheme.colorScheme.tertiary, cursor, { cursor = it }, height = 120.dp)
+            if (ys.size >= 2) LineChart(xs, ys, ChartColors.accent(MaterialTheme.colorScheme.tertiary), cursor, { cursor = it }, height = 140.dp, yLabel = { String.format(Locale.getDefault(), "%.1f kg", it) })
             val tiles = buildList {
                 if (w.isNotEmpty() && ys.size < 2) add(lWeight to String.format(Locale.getDefault(), "%.1f kg", w.last().value))
                 vo2?.let { add(lVo2 to String.format(Locale.getDefault(), "%.1f", it.value)) }

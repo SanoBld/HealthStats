@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+- Charts rebuilt: smooth curves (spikes removed), touch shows a value bubble, grid and value axis; the value never squeezes the title (it sits under it); every draw is protected against bad data.
+- New detail page for steps, sleep (stages, bedtime/wake time), resting heart rate, HRV, weight, oxygen and VO2 max: open it with the arrow on a Home card. Custom date range everywhere (period buttons + date range picker).
+- Option "Charts use the app colors": sleep stages, zones and curves take the app accent and only the shades differ.
+- Workout detail: the map is pinned at the top (one map for the whole screen, it follows the chart cursor) instead of living inside the scrolling list.
+- Settings redone as grouped connected lists with icons, subtitles, chart options and default period.
+
 ## 1.6.1
 - Fix: crash a few seconds after opening a workout with a map (missing ACCESS_NETWORK_STATE permission used by the map tile loader; safer map code).
 - Settings > About shows the last crash (copy / delete) to help find bugs.

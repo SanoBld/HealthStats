@@ -1,6 +1,5 @@
 package com.healthstats.app.ui.components
 
-import com.healthstats.app.ui.theme.strongTitleLarge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import com.healthstats.app.ui.theme.strongTitleLarge
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +46,7 @@ fun ExplainedCard(
     modifier: Modifier = Modifier,
     value: String? = null,
     container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    onDetails: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -55,11 +57,16 @@ fun ExplainedCard(
     ) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.strongTitleLarge)
-                if (value != null) Text(value, style = MaterialTheme.typography.strongTitleLarge)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.strongTitleLarge, maxLines = 2)
+                if (onDetails != null) {
+                    IconButton(onClick = onDetails) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.details)) }
+                }
                 IconButton(onClick = { open = !open }) {
                     Icon(if (open) Icons.Rounded.Close else Icons.Rounded.Info, stringResource(R.string.info))
                 }
+            }
+            if (value != null) {
+                Text(value, style = MaterialTheme.typography.titleMedium, color = LocalContentColor.current.copy(alpha = 0.85f))
             }
             AnimatedVisibility(open) {
                 Text(explanation, style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.8f))

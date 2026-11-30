@@ -262,4 +262,21 @@ La dérive cardiaque compare la 2e moitié de la séance à la 1re. Moins de 5 %
     <string name="set_crash_hint">Envoie ce texte pour trouver le bug.</string>
     <string name="set_crash_copy">Copier</string>
     <string name="set_crash_clear">Effacer</string>
+    <string name="details">Détails</string>
+    <string name="period_custom">Personnalisée</string>
+    <string name="set_charts">Graphiques</string>
+    <string name="set_chart_themed">Graphiques aux couleurs de l\'app</string>
+    <string name="set_chart_themed_sub">Même couleur d\'accent partout, seules les nuances changent.</string>
+    <string name="set_chart_smooth">Courbes lissées</string>
+    <string name="set_chart_smooth_sub">Supprime les pics brusques.</string>
+    <string name="set_chart_period">Période par défaut</string>
+    <string name="set_dynamic_sub">Les couleurs suivent votre fond d\'écran.</string>
+    <string name="set_pure_black_sub">Noir total en thème sombre.</string>
+    <string name="set_sport_colors_sub">Chaque sport a sa couleur.</string>
+    <string name="set_haptics_sub">Légères vibrations au toucher.</string>
+    <string name="md_latest">Dernière</string>
+    <string name="md_min">Min</string>
+    <string name="md_max">Max</string>
+    <string name="md_entries">Mesures</string>
+    <string name="set_theme">Thème</string>
 </resources>

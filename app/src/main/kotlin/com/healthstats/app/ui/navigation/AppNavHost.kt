@@ -74,6 +74,11 @@ import com.healthstats.app.ui.screens.home.HomeScreen
 import com.healthstats.app.ui.screens.onboarding.OnboardingScreen
 import com.healthstats.app.ui.screens.settings.SettingsScreen
 import com.healthstats.app.ui.screens.sport.SportScreen
+import com.healthstats.app.ui.screens.sync.SyncDetailsScreen
+import com.healthstats.app.ui.screens.metric.MetricDetailScreen
+import com.healthstats.app.data.model.DetailKind
+import com.healthstats.app.ui.components.LocalOpenSync
+import androidx.compose.runtime.CompositionLocalProvider
 import com.healthstats.app.ui.components.isWide
 import com.healthstats.app.ui.components.rememberHaptics
 import com.healthstats.app.ui.theme.NavMillis
@@ -121,6 +126,7 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
     val wide = isWide()
     val haptics = rememberHaptics()
 
+    CompositionLocalProvider(LocalOpenSync provides { nav.navigate(Routes.Sync) { launchSingleTop = true } }) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
@@ -230,6 +236,7 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                     onSync = { vm.sync() },
                     onConnect = connect,
                     onOpenWorkout = { nav.navigate(Routes.detail(it)) },
+                    onOpenMetric = { nav.navigate(Routes.metric(it.name)) },
                     onOpenActivities = {
                         nav.navigate(Routes.Activities) {
                             popUpTo(Routes.Home) { saveState = true }
@@ -242,8 +249,24 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
             composable(Routes.Activities) {
                 ActivitiesScreen(settings, health, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() })
             }
-            composable(Routes.Charts) { ChartsScreen(health, settings.sportColors, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() }) }
+            composable(Routes.Charts) { ChartsScreen(health, settings.sportColors, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() }, settings.chartPeriod) }
             composable(Routes.Settings) { SettingsScreen(settings, health, vm, connect) }
+            composable(
+                Routes.Metric,
+                arguments = listOf(navArgument("kind") { type = NavType.StringType }),
+            ) { e ->
+                val kind = DetailKind.entries.firstOrNull { it.name == e.arguments?.getString("kind") } ?: DetailKind.Steps
+                MetricDetailScreen(kind, health, settings) { nav.popBackStack() }
+            }
+            composable(Routes.Sync) {
+                SyncDetailsScreen(
+                    health = health,
+                    onBack = { nav.popBackStack() },
+                    onSync = { vm.sync() },
+                    onFullResync = { vm.fullResync() },
+                    onCancel = { vm.cancelSync() },
+                )
+            }
             composable(
                 Routes.Sport,
                 arguments = listOf(navArgument("type") { type = NavType.IntType }),
@@ -265,6 +288,7 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
             }
         }
         }
+    }
     }
 
     hcDialog?.let { d ->
@@ -297,4 +321,5 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
 
 
 private fun tabIndex(route: String?): Int = Tabs.indexOfFirst { it.route == route }
-private fun isDeep(route: String?): Boolean = route == Routes.Detail || route == Routes.Sport
+private fun isDeep(route: String?): Boolean =
+    route == Routes.Detail || route == Routes.Sport || route == Routes.Sync || route == Routes.Metric

@@ -35,6 +35,7 @@ import com.healthstats.app.data.local.AppSettings
 import com.healthstats.app.data.model.Workout
 import com.healthstats.app.data.model.sportOf
 import com.healthstats.app.ui.components.BarChart
+import com.healthstats.app.ui.components.ChartColors
 import com.healthstats.app.ui.components.ConnectedButtonGroup
 import com.healthstats.app.ui.components.EmptyState
 import com.healthstats.app.ui.components.ExplainedCard
@@ -148,7 +149,11 @@ fun SportScreen(
                     explanation = stringResource(m.expl),
                     value = sel?.let { fmtDate(pts[it].start) + " · " + show(m, valueOf(pts[it], m)) },
                 ) {
-                    LineChart(xs, ys, if (settings.sportColors) sport.color else MaterialTheme.colorScheme.primary, cursor, { cursor = it })
+                    LineChart(
+                        xs, ys, ChartColors.accent(if (settings.sportColors) sport.color else MaterialTheme.colorScheme.primary), cursor, { cursor = it },
+                        yLabel = { show(m, it.toDouble()) },
+                        xLabel = { f -> fmtDate(pts[(f * (pts.size - 1)).roundToInt().coerceIn(0, pts.size - 1)].start) },
+                    )
                 }
             } else {
                 EmptyState(Icons.Rounded.BarChart, stringResource(R.string.charts_empty))
@@ -167,7 +172,7 @@ fun SportScreen(
                     title = stringResource(R.string.sport_hist),
                     explanation = stringResource(R.string.sport_hist_expl),
                     value = if (sel != null && sel in hist.indices) "${labels[sel]} bpm · ${hist[sel].second}" else null,
-                ) { BarChart(vals, labels, Color(0xFFFF3B30), histSel, { histSel = it }) }
+                ) { BarChart(vals, labels, ChartColors.heart(), histSel, { histSel = it }) }
             }
 
             Records(list, settings.sportColors, onOpenWorkout)

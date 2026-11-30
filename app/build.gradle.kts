@@ -92,6 +92,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.osmdroid)
+    implementation(libs.material.kolor)
 
     testImplementation(libs.junit)
 }

@@ -8,8 +8,12 @@ object Routes {
     const val Activities = "activities"
     const val Charts = "charts"
     const val Settings = "settings"
+    const val Sync = "sync"
+    const val Metric = "metric/{kind}"
     const val Detail = "workout/{id}"
     const val Sport = "sport/{type}"
+
+    fun metric(kind: String) = "metric/$kind"
 
     fun sport(type: Int) = "sport/$type"
 

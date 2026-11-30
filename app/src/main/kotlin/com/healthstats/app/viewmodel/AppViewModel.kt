@@ -52,6 +52,8 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     fun sync() = c.repository.sync()
 
+    fun cancelSync() = c.repository.cancelSync()
+
     /** Read everything again (instead of only what is new). */
     fun fullResync() = c.repository.fullResync()
 

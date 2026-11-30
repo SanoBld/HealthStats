@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.healthstats.app.R
 import com.healthstats.app.data.health.HealthState
 import com.healthstats.app.data.local.AppSettings
+import com.healthstats.app.data.model.DetailKind
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.BigPillButton
 import com.healthstats.app.ui.components.EmptyState
@@ -49,6 +50,7 @@ fun HomeScreen(
     onConnect: () -> Unit,
     onOpenWorkout: (String) -> Unit,
     onOpenActivities: () -> Unit,
+    onOpenMetric: (DetailKind) -> Unit = {},
 ) {
     val today = LocalDate.now()
     val zone = ZoneId.systemDefault()
@@ -111,7 +113,7 @@ fun HomeScreen(
             }
 
             if (health.permitted) {
-                item { StepsCard(settings, health.days, today, Modifier.appear(0)) }
+                item { StepsCard(settings, health.days, today, Modifier.appear(0)) { onOpenMetric(DetailKind.Steps) } }
                 item {
                     WeekCard(
                         weekDays, weekWorkouts.size, settings.weeklyGoal,
@@ -119,9 +121,9 @@ fun HomeScreen(
                         today, Modifier.appear(1),
                     )
                 }
-                item { SleepCard(m, Modifier.appear(2)) }
-                item { HeartCard(m, today, Modifier.appear(3)) }
-                item { BodyCard(m, Modifier.appear(4)) }
+                item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(DetailKind.Sleep) } }
+                item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(DetailKind.RestingHr) } }
+                item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) DetailKind.Weight else DetailKind.Vo2) } }
 
                 val recent = health.workouts.take(3)
                 if (recent.isNotEmpty()) {

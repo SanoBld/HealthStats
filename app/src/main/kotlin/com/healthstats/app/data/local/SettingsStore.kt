@@ -31,6 +31,9 @@ data class AppSettings(
     val accentSeed: Int = 0xFFC00040.toInt(), // accent color used when wallpaper colors are off
     val paletteStyle: Int = 0,                // index of the palette style
     val contrast: Int = 0,                    // 0 standard, 1 medium, 2 high
+    val chartThemed: Boolean = false,         // charts use the app colors (only shades differ)
+    val chartSmooth: Boolean = true,          // smooth curves, no sharp spikes
+    val chartPeriod: Int = 30,                // default period of the charts (0 = all)
     val intervalsId: String = "0",
     val intervalsKey: String = "",
 )
@@ -52,6 +55,9 @@ class SettingsStore(private val ctx: Context) {
         val ACCENT = intPreferencesKey("accent_seed")
         val PALETTE = intPreferencesKey("palette_style")
         val CONTRAST = intPreferencesKey("contrast")
+        val CHART_THEMED = booleanPreferencesKey("chart_themed")
+        val CHART_SMOOTH = booleanPreferencesKey("chart_smooth")
+        val CHART_PERIOD = intPreferencesKey("chart_period")
         val INTERVALS_ID = stringPreferencesKey("intervals_id")
         val INTERVALS_KEY = stringPreferencesKey("intervals_key")
     }
@@ -75,6 +81,9 @@ class SettingsStore(private val ctx: Context) {
                 accentSeed = p[Keys.ACCENT] ?: d.accentSeed,
                 paletteStyle = p[Keys.PALETTE] ?: d.paletteStyle,
                 contrast = p[Keys.CONTRAST] ?: d.contrast,
+                chartThemed = p[Keys.CHART_THEMED] ?: d.chartThemed,
+                chartSmooth = p[Keys.CHART_SMOOTH] ?: d.chartSmooth,
+                chartPeriod = p[Keys.CHART_PERIOD] ?: d.chartPeriod,
                 intervalsId = p[Keys.INTERVALS_ID] ?: d.intervalsId,
                 intervalsKey = p[Keys.INTERVALS_KEY] ?: d.intervalsKey,
             )

@@ -46,3 +46,6 @@ fun fmtMonth(ms: Long): String {
     val s = DateTimeFormatter.ofPattern("LLLL yyyy", loc()).format(Instant.ofEpochMilli(ms).atZone(zone()))
     return s.replaceFirstChar { it.uppercase() }
 }
+
+fun fmtTimeSec(ms: Long): String =
+    DateTimeFormatter.ofPattern("HH:mm:ss", loc()).format(Instant.ofEpochMilli(ms).atZone(zone()))
