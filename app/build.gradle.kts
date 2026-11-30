@@ -35,6 +35,16 @@ android {
         }
     }
 
+    // One APK per CPU type (arm64 phones, older 32-bit arm, x86_64 / x86 emulators and Chromebooks) + one universal APK
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
+        }
+    }
+
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("shared")

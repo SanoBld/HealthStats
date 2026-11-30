@@ -37,6 +37,7 @@ import com.healthstats.app.data.model.BodyMetrics
 import com.healthstats.app.data.model.DayStat
 import com.healthstats.app.ui.components.BarChart
 import com.healthstats.app.ui.components.ChartColors
+import com.healthstats.app.ui.components.LocalChartThemed
 import com.healthstats.app.ui.components.ExplainedCard
 import com.healthstats.app.ui.components.LineChart
 import com.healthstats.app.ui.components.MetricTile

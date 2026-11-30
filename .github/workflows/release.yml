@@ -46,11 +46,13 @@ jobs:
           gradle assembleRelease --no-daemon \
             -PappVersion="${{ steps.v.outputs.version }}" \
             -PappBuild=${{ github.run_number }}
-          cp app/build/outputs/apk/release/app-release.apk HealthStats-${{ steps.v.outputs.version }}.apk
+          for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
+            cp app/build/outputs/apk/release/app-$abi-release.apk HealthStats-${{ steps.v.outputs.version }}-$abi.apk
+          done
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           generate_release_notes: true
           prerelease: ${{ contains(steps.v.outputs.version, '-') }}
-          files: HealthStats-${{ steps.v.outputs.version }}.apk
+          files: HealthStats-${{ steps.v.outputs.version }}-*.apk
