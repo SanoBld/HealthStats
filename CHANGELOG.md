@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.1
+- App icon missing from the app drawer: the launcher entry is now a dedicated activity-alias (`.LauncherEntry`) and the icons are PNG (adaptive layers + legacy icons for every density) instead of vectors.
+
 ## 1.7.0
 - Charts rebuilt: smooth curves (spikes removed), touch shows a value bubble, grid and value axis; the value never squeezes the title (it sits under it); every draw is protected against bad data.
 - New detail page for steps, sleep (stages, bedtime/wake time), resting heart rate, HRV, weight, oxygen and VO2 max: open it with the arrow on a Home card. Custom date range everywhere (period buttons + date range picker).
