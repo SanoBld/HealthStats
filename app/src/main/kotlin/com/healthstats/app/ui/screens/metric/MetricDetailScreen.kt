@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -55,6 +57,8 @@ import com.healthstats.app.ui.components.TileGrid
 import com.healthstats.app.ui.components.rangeOf
 import com.healthstats.app.ui.theme.groupedShape
 import com.healthstats.app.util.fmtDuration
+import com.healthstats.app.util.fmtDistance
+import com.healthstats.app.util.fmtKcal
 import com.healthstats.app.util.fmtInt
 import com.healthstats.app.util.fmtTime
 import java.time.Instant
@@ -82,6 +86,80 @@ private fun <T> shrink(items: List<T>, n: Int, value: (T) -> Float): List<Float>
         val from = (i * size).toInt()
         val to = ((i + 1) * size).toInt().coerceIn(from + 1, items.size)
         items.subList(from, to).map(value).average().toFloat()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DaySheet(kind: DetailKind, date: LocalDate, health: HealthState, onDismiss: () -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val m = health.metrics
+    val sc = ChartColors.sleep()
+    val dayFmt = remember { DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.getDefault()) }
+    fun onDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() == date
+    val lTotal = stringResource(R.string.md_total)
+    val lBed = stringResource(R.string.md_bed)
+    val lWake = stringResource(R.string.md_wake)
+    val lAvg = stringResource(R.string.charts_avg)
+    val lMin = stringResource(R.string.md_min)
+    val lMax = stringResource(R.string.md_max)
+    val lReadings = stringResource(R.string.md_readings)
+    val lDeep = stringResource(R.string.sleep_deep)
+    val lRem = stringResource(R.string.sleep_rem)
+    val lLight = stringResource(R.string.sleep_light)
+    val lAwake = stringResource(R.string.sleep_awake)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(dayFmt.format(date).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineSmall)
+            when (kind) {
+                DetailKind.Sleep -> {
+                    val night = m.sleep.firstOrNull { onDay(it.endMs) }
+                    if (night != null) {
+                        val bedMs = night.endMs - (night.totalMin + night.awakeMin) * 60_000L
+                        TileGrid(listOf(lTotal to fmtDuration(night.totalMin * 60), lBed to fmtTime(bedMs), lWake to fmtTime(night.endMs)))
+                        val stages = listOf(lDeep to night.deepMin, lRem to night.remMin, lLight to night.lightMin, lAwake to night.awakeMin)
+                        if (stages.sumOf { it.second } > 0) {
+                            Row(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                stages.forEachIndexed { k, (_, min) ->
+                                    if (min > 0) Box(Modifier.weight(min.toFloat()).fillMaxHeight().background(sc[k]))
+                                }
+                            }
+                            TileGrid(stages.filter { it.second > 0 }.map { it.first to fmtDuration(it.second * 60) })
+                        }
+                    }
+                }
+                DetailKind.Steps -> {
+                    val day = health.days.firstOrNull { it.epochDay == date.toEpochDay() }
+                    if (day != null) {
+                        TileGrid(buildList {
+                            add(stringResource(R.string.detail_steps) to fmtInt(day.steps))
+                            if (day.distanceM > 0) add(stringResource(R.string.detail_distance) to fmtDistance(day.distanceM))
+                            if (day.kcal > 0) add(stringResource(R.string.detail_kcal) to fmtKcal(day.kcal))
+                        })
+                    }
+                }
+                else -> {
+                    val list = when (kind) {
+                        DetailKind.RestingHr -> m.restingHr
+                        DetailKind.Hrv -> m.hrv
+                        DetailKind.Weight -> m.weight
+                        DetailKind.Spo2 -> m.spo2
+                        else -> m.vo2
+                    }.filter { onDay(it.time) }.map { it.value.toFloat() }
+                    if (list.isNotEmpty()) {
+                        TileGrid(listOf(
+                            lAvg to fmtValue(kind, list.average().toFloat()),
+                            lMin to fmtValue(kind, list.min()),
+                            lMax to fmtValue(kind, list.max()),
+                            lReadings to list.size.toString(),
+                        ))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -117,6 +195,7 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
         val from = range.first
         points.filter { (d, _) -> (from == null || !d.isBefore(from)) && !d.isAfter(range.second) }
     }
+    var detail by remember(kind) { mutableStateOf<LocalDate?>(null) }
     var selected by remember(range, kind) { mutableStateOf<Int?>(null) }
     var cursor by remember(range, kind) { mutableStateOf<Float?>(null) }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
@@ -150,6 +229,8 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
     val lRem = stringResource(R.string.sleep_rem)
     val lLight = stringResource(R.string.sleep_light)
     val lAwake = stringResource(R.string.sleep_awake)
+
+    detail?.let { day -> DaySheet(kind, day, health) { detail = null } }
 
     AppScreen(stringResource(kind.label), onBack = onBack) { inner ->
         LazyColumn(
@@ -208,6 +289,7 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
                 Card(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    onClick = { detail = date },
                     shape = shape,
                 ) {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

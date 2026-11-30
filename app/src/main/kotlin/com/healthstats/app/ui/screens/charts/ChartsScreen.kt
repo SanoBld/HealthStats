@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -181,7 +182,9 @@ fun ChartsScreen(health: HealthState, colored: Boolean, onOpenWorkout: (String) 
                 shape = MaterialTheme.shapes.large,
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BarChart(series.values, series.labels, ChartColors.accent(color), selected, { selected = it }, yLabel = { format(metric, it) })
+                    key(period, customStart, customEnd, metric) {
+                        BarChart(series.values, series.labels, ChartColors.accent(color), selected, { selected = it }, yLabel = { format(metric, it) })
+                    }
                     Text(
                         stringResource(
                             when (metric) {

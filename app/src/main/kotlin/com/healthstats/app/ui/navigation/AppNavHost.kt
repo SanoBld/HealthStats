@@ -250,7 +250,11 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                 ActivitiesScreen(settings, health, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() })
             }
             composable(Routes.Charts) { ChartsScreen(health, settings.sportColors, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() }, settings.chartPeriod) }
-            composable(Routes.Settings) { SettingsScreen(settings, health, vm, connect) }
+            composable(Routes.Settings) { SettingsScreen(settings, health, vm, connect, null, { nav.navigate(Routes.settingsCat(it)) }) }
+            composable(
+                Routes.SettingsCat,
+                arguments = listOf(navArgument("cat") { type = NavType.StringType }),
+            ) { e -> SettingsScreen(settings, health, vm, connect, e.arguments?.getString("cat"), {}, { nav.popBackStack() }) }
             composable(
                 Routes.Metric,
                 arguments = listOf(navArgument("kind") { type = NavType.StringType }),
@@ -322,4 +326,4 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
 
 private fun tabIndex(route: String?): Int = Tabs.indexOfFirst { it.route == route }
 private fun isDeep(route: String?): Boolean =
-    route == Routes.Detail || route == Routes.Sport || route == Routes.Sync || route == Routes.Metric
+    route == Routes.Detail || route == Routes.SettingsCat || route == Routes.Sport || route == Routes.Sync || route == Routes.Metric

@@ -35,11 +35,12 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Sync when we have permission and the data is older than 5 minutes. */
+    /** Sync when we have permission and the data is older than 6 hours. */
     private fun autoSync() {
         val h = health.value
-        if (!h.permitted || h.status != HcStatus.Available) return
-        if (h.lastSync == 0L || System.currentTimeMillis() - h.lastSync > 5 * 60_000L) c.repository.sync()
+        // Wait until the saved data is loaded, or we would think we never synced
+        if (!h.ready || !h.permitted || h.status != HcStatus.Available) return
+        if (h.lastSync == 0L || System.currentTimeMillis() - h.lastSync > 6 * 3_600_000L) c.repository.sync()
     }
 
     /** Call each time the app comes back to the screen. */

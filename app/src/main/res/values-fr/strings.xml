@@ -279,4 +279,16 @@ La dérive cardiaque compare la 2e moitié de la séance à la 1re. Moins de 5 %
     <string name="md_max">Max</string>
     <string name="md_entries">Mesures</string>
     <string name="set_theme">Thème</string>
+    <string name="set_home">Écran d\'accueil</string>
+    <string name="set_general">Général</string>
+    <string name="hs_steps">Pas aujourd\'hui</string>
+    <string name="hs_week">Activités de la semaine</string>
+    <string name="hs_sleep">Sommeil</string>
+    <string name="hs_heart">Cœur</string>
+    <string name="hs_body">Corps (poids, VO₂ max)</string>
+    <string name="hs_recent">Activités récentes</string>
+    <string name="md_total">Total</string>
+    <string name="md_bed">Coucher</string>
+    <string name="md_wake">Réveil</string>
+    <string name="md_readings">Mesures du jour</string>
 </resources>

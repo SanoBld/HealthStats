@@ -53,6 +53,7 @@ fun HomeScreen(
     onOpenMetric: (DetailKind) -> Unit = {},
 ) {
     val today = LocalDate.now()
+    val hidden = remember(settings.homeHidden) { settings.homeHidden.split(',').filter { it.isNotEmpty() }.toSet() }
     val zone = ZoneId.systemDefault()
     val monday = today.with(DayOfWeek.MONDAY)
     val m = health.metrics
@@ -113,20 +114,20 @@ fun HomeScreen(
             }
 
             if (health.permitted) {
-                item { StepsCard(settings, health.days, today, Modifier.appear(0)) { onOpenMetric(DetailKind.Steps) } }
-                item {
+                if ("steps" !in hidden) item { StepsCard(settings, health.days, today, Modifier.appear(0)) { onOpenMetric(DetailKind.Steps) } }
+                if ("week" !in hidden) item {
                     WeekCard(
                         weekDays, weekWorkouts.size, settings.weeklyGoal,
                         weekWorkouts.sumOf { it.durationSec }, weekWorkouts.sumOf { it.distanceM }, weekWorkouts.sumOf { it.kcal },
                         today, Modifier.appear(1),
                     )
                 }
-                item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(DetailKind.Sleep) } }
-                item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(DetailKind.RestingHr) } }
-                item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) DetailKind.Weight else DetailKind.Vo2) } }
+                if ("sleep" !in hidden) item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(DetailKind.Sleep) } }
+                if ("heart" !in hidden) item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(DetailKind.RestingHr) } }
+                if ("body" !in hidden) item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) DetailKind.Weight else DetailKind.Vo2) } }
 
                 val recent = health.workouts.take(3)
-                if (recent.isNotEmpty()) {
+                if (recent.isNotEmpty() && "recent" !in hidden) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle(stringResource(R.string.home_recent), Modifier.weight(1f))

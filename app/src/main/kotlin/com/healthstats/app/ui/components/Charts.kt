@@ -104,8 +104,11 @@ fun BarChart(
     yLabel: (Float) -> String = ::defaultNumber,
 ) {
     val vals = remember(values) { values.map { clean(it).coerceAtLeast(0f) } }
-    val progress = remember(vals) { Animatable(0f) }
-    LaunchedEffect(vals) { progress.animateTo(1f, spatialSpring()) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(vals) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, spatialSpring())
+    }
     val content = LocalContentColor.current
     val track = content.copy(alpha = 0.10f)
     val grid = content.copy(alpha = 0.18f)

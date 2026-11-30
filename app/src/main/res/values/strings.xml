@@ -280,4 +280,16 @@ Heart drift compares the second half of the workout to the first. Under 5 % mean
     <string name="md_max">Max</string>
     <string name="md_entries">Measurements</string>
     <string name="set_theme">Theme</string>
+    <string name="set_home">Home screen</string>
+    <string name="set_general">General</string>
+    <string name="hs_steps">Steps today</string>
+    <string name="hs_week">Activities this week</string>
+    <string name="hs_sleep">Sleep</string>
+    <string name="hs_heart">Heart</string>
+    <string name="hs_body">Body (weight, VO₂ max)</string>
+    <string name="hs_recent">Recent activities</string>
+    <string name="md_total">Total</string>
+    <string name="md_bed">Bedtime</string>
+    <string name="md_wake">Wake-up</string>
+    <string name="md_readings">Readings that day</string>
 </resources>

@@ -114,32 +114,6 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
 
     AppScreen(workout?.sport?.name ?: "", onBack = onBack) { inner ->
     Column(Modifier.padding(inner)) {
-        // The map stays at the top while you scroll the charts, and moves with the chart cursor
-        if (workout != null) {
-            if (d.routeLoading) {
-                SkeletonBox(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(220.dp))
-            } else if (d.route.isNotEmpty()) {
-                val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
-                RouteMap(
-                    points = d.route,
-                    marker = marker,
-                    lineColor = lineColor.toArgb(),
-                    dark = isDarkFor(settings.theme),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(220.dp).clip(RoundedCornerShape(28.dp)),
-                )
-            } else if (d.consentId != null) {
-                Card(
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
-                        BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
-                    }
-                }
-            }
-        }
     LazyColumn(
         Modifier.weight(1f),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 24.dp),
@@ -366,6 +340,35 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionTitle(stringResource(R.string.detail_notes))
                     Text(workout.notes, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+
+        // Map at the bottom: not on screen all the time. It still follows the chart cursor.
+        if (d.routeLoading) {
+            item { SkeletonBox(Modifier.fillMaxWidth().height(260.dp)) }
+        } else if (d.route.isNotEmpty()) {
+            item {
+                val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
+                RouteMap(
+                    points = d.route,
+                    marker = marker,
+                    lineColor = lineColor.toArgb(),
+                    dark = isDarkFor(settings.theme),
+                    modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp)),
+                )
+            }
+        } else if (d.consentId != null) {
+            item {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
+                        BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
+                    }
                 }
             }
         }

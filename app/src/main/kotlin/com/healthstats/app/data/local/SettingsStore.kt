@@ -34,6 +34,7 @@ data class AppSettings(
     val chartThemed: Boolean = false,         // charts use the app colors (only shades differ)
     val chartSmooth: Boolean = true,          // smooth curves, no sharp spikes
     val chartPeriod: Int = 30,                // default period of the charts (0 = all)
+    val homeHidden: String = "", // ids of hidden home cards, comma separated
     val intervalsId: String = "0",
     val intervalsKey: String = "",
 )
@@ -58,6 +59,7 @@ class SettingsStore(private val ctx: Context) {
         val CHART_THEMED = booleanPreferencesKey("chart_themed")
         val CHART_SMOOTH = booleanPreferencesKey("chart_smooth")
         val CHART_PERIOD = intPreferencesKey("chart_period")
+        val HOME_HIDDEN = stringPreferencesKey("home_hidden")
         val INTERVALS_ID = stringPreferencesKey("intervals_id")
         val INTERVALS_KEY = stringPreferencesKey("intervals_key")
     }
@@ -84,6 +86,7 @@ class SettingsStore(private val ctx: Context) {
                 chartThemed = p[Keys.CHART_THEMED] ?: d.chartThemed,
                 chartSmooth = p[Keys.CHART_SMOOTH] ?: d.chartSmooth,
                 chartPeriod = p[Keys.CHART_PERIOD] ?: d.chartPeriod,
+                homeHidden = p[Keys.HOME_HIDDEN] ?: d.homeHidden,
                 intervalsId = p[Keys.INTERVALS_ID] ?: d.intervalsId,
                 intervalsKey = p[Keys.INTERVALS_KEY] ?: d.intervalsKey,
             )

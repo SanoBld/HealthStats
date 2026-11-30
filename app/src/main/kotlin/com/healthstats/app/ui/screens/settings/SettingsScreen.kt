@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
@@ -139,7 +141,15 @@ private fun ActionRow(title: String, subtitle: String? = null, enabled: Boolean 
 }
 
 @Composable
-fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel, onConnect: () -> Unit) {
+fun SettingsScreen(
+    settings: AppSettings,
+    health: HealthState,
+    vm: AppViewModel,
+    onConnect: () -> Unit,
+    category: String? = null,
+    onOpenCategory: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -154,13 +164,39 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
     val clearedMsg = stringResource(R.string.set_clear_done)
     val canWallpaper = Build.VERSION.SDK_INT >= 31
 
-    AppScreen(stringResource(R.string.set_title), actions = { SyncAction(health, false) { vm.sync() } }) { inner ->
+    AppScreen(
+        if (category == null) stringResource(R.string.set_title) else stringResource(categoryTitle(category)),
+        onBack = if (category == null) null else onBack,
+        actions = { SyncAction(health, false) { vm.sync() } },
+    ) { inner ->
         Column(
             Modifier.padding(inner).imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp),
         ) {
+            if (category == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Categories.forEachIndexed { i, (id, icon) ->
+                        CategoryRow(stringResource(categoryTitle(id)), icon, i, Categories.size) { onOpenCategory(id) }
+                    }
+                }
+            }
+
+            // ---------- Home cards
+            val hiddenSet = settings.homeHidden.split(',').filter { it.isNotEmpty() }.toSet()
+            if (category == "home") Group(
+                stringResource(R.string.set_home), Icons.Rounded.Home,
+                HomeCardIds.map { (id, label) ->
+                    val row: Item = {
+                        ToggleRow(stringResource(label), null, id !in hiddenSet) { on ->
+                            vm.set(Keys.HOME_HIDDEN, (if (on) hiddenSet - id else hiddenSet + id).joinToString(","))
+                        }
+                    }
+                    row
+                },
+            )
+
             // ---------- Profile
-            Group(
+            if (category == "profile") Group(
                 stringResource(R.string.set_profile), Icons.Rounded.Person,
                 listOf<Item>(
                     {
@@ -189,7 +225,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Goals
-            Group(
+            if (category == "goals") Group(
                 stringResource(R.string.set_goals), Icons.Rounded.Flag,
                 listOf<Item>(
                     {
@@ -220,7 +256,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Look
-            Group(
+            if (category == "appearance") Group(
                 stringResource(R.string.set_appearance), Icons.Rounded.Palette,
                 listOf<Item>(
                     {
@@ -242,7 +278,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Colors
-            Group(
+            if (category == "appearance") Group(
                 stringResource(R.string.set_colors), Icons.Rounded.ColorLens,
                 buildList<Item> {
                     if (canWallpaper) {
@@ -306,7 +342,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Charts
-            Group(
+            if (category == "charts") Group(
                 stringResource(R.string.set_charts), Icons.Rounded.BarChart,
                 listOf<Item>(
                     { ToggleRow(stringResource(R.string.set_chart_themed), stringResource(R.string.set_chart_themed_sub), settings.chartThemed) { vm.set(Keys.CHART_THEMED, it) } },
@@ -328,7 +364,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Touch and language
-            Group(
+            if (category == "general") Group(
                 stringResource(R.string.set_language), Icons.Rounded.TouchApp,
                 listOf<Item>(
                     { ToggleRow(stringResource(R.string.set_haptics), stringResource(R.string.set_haptics_sub), settings.haptics) { vm.set(Keys.HAPTICS, it) } },
@@ -337,7 +373,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Data and sync
-            Group(
+            if (category == "data") Group(
                 stringResource(R.string.set_data), Icons.Rounded.Sync,
                 buildList<Item> {
                     if (health.permitted) add { BigPillButton(stringResource(R.string.sync_now), { vm.sync() }, enabled = !health.syncing) }
@@ -368,7 +404,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
                 Triple(R.string.dt_power, "power", -1),
                 Triple(R.string.dt_history, "history", -1),
             )
-            Group(
+            if (category == "data") Group(
                 stringResource(R.string.set_diag), Icons.Rounded.HealthAndSafety,
                 buildList<Item> {
                     add { Text(stringResource(R.string.diag_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -399,7 +435,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- Intervals.icu
-            Group(
+            if (category == "intervals") Group(
                 stringResource(R.string.set_intervals), Icons.Rounded.Cloud,
                 listOf<Item>(
                     { Text(stringResource(R.string.set_intervals_sub), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -446,7 +482,7 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             )
 
             // ---------- About
-            Group(
+            if (category == "about") Group(
                 stringResource(R.string.set_about), Icons.Rounded.Info,
                 buildList<Item> {
                     add { Text(stringResource(R.string.set_version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyLarge) }
@@ -491,6 +527,48 @@ fun SettingsScreen(settings: AppSettings, health: HealthState, vm: AppViewModel,
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+private val HomeCardIds = listOf(
+    "steps" to R.string.hs_steps, "week" to R.string.hs_week, "sleep" to R.string.hs_sleep,
+    "heart" to R.string.hs_heart, "body" to R.string.hs_body, "recent" to R.string.hs_recent,
+)
+
+private val Categories: List<Pair<String, ImageVector>> = listOf(
+    "profile" to Icons.Rounded.Person, "goals" to Icons.Rounded.Flag, "home" to Icons.Rounded.Home,
+    "appearance" to Icons.Rounded.Palette, "charts" to Icons.Rounded.BarChart, "general" to Icons.Rounded.TouchApp,
+    "data" to Icons.Rounded.Sync, "intervals" to Icons.Rounded.Cloud, "about" to Icons.Rounded.Info,
+)
+
+private fun categoryTitle(id: String): Int = when (id) {
+    "profile" -> R.string.set_profile
+    "goals" -> R.string.set_goals
+    "home" -> R.string.set_home
+    "appearance" -> R.string.set_appearance
+    "charts" -> R.string.set_charts
+    "general" -> R.string.set_general
+    "data" -> R.string.set_data
+    "intervals" -> R.string.set_intervals
+    else -> R.string.set_about
+}
+
+/** One line of the settings menu: icon, title, arrow. */
+@Composable
+private fun CategoryRow(title: String, icon: ImageVector, index: Int, count: Int, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    Surface(
+        Modifier.fillMaxWidth().clickable { haptics.tick(); onClick() },
+        shape = groupedShape(index, count),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
