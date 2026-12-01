@@ -532,7 +532,7 @@ fun SettingsScreen(
 
 private val HomeCardIds = listOf(
     "steps" to R.string.hs_steps, "week" to R.string.hs_week, "sleep" to R.string.hs_sleep,
-    "heart" to R.string.hs_heart, "body" to R.string.hs_body, "recent" to R.string.hs_recent,
+    "heart" to R.string.hs_heart, "body" to R.string.hs_body, "highlights" to R.string.hs_highlights, "recent" to R.string.hs_recent,
 )
 
 private val Categories: List<Pair<String, ImageVector>> = listOf(

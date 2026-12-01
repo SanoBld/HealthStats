@@ -114,6 +114,36 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
 
     AppScreen(workout?.sport?.name ?: "", onBack = onBack) { inner ->
     Column(Modifier.padding(inner)) {
+    // The map lives OUTSIDE the lazy list, pinned above it: one stable MapView for as long as the screen is open.
+    // Inside a lazy item it was destroyed and rebuilt every time it scrolled off screen, which crashed osmdroid.
+    // It still follows the chart cursor.
+    when {
+        d.routeLoading -> SkeletonBox(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
+                .height(220.dp).clip(RoundedCornerShape(28.dp)),
+        )
+        d.route.isNotEmpty() -> {
+            val marker = workout?.let { wk -> cursor?.let { pointAt(d.route, wk.start, wk.end, it) } }
+            RouteMap(
+                points = d.route,
+                marker = marker,
+                lineColor = lineColor.toArgb(),
+                dark = isDarkFor(settings.theme),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
+                    .height(220.dp).clip(RoundedCornerShape(28.dp)),
+            )
+        }
+        d.consentId != null -> Card(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            shape = MaterialTheme.shapes.extraLarge,
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
+                BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
+            }
+        }
+    }
     LazyColumn(
         Modifier.weight(1f),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 24.dp),
@@ -340,35 +370,6 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SectionTitle(stringResource(R.string.detail_notes))
                     Text(workout.notes, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-
-        // Map at the bottom: not on screen all the time. It still follows the chart cursor.
-        if (d.routeLoading) {
-            item { SkeletonBox(Modifier.fillMaxWidth().height(260.dp)) }
-        } else if (d.route.isNotEmpty()) {
-            item(key = "route-map", contentType = "route-map") {
-                val marker = cursor?.let { pointAt(d.route, workout.start, workout.end, it) }
-                RouteMap(
-                    points = d.route,
-                    marker = marker,
-                    lineColor = lineColor.toArgb(),
-                    dark = isDarkFor(settings.theme),
-                    modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp)),
-                )
-            }
-        } else if (d.consentId != null) {
-            item {
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.detail_route_allow_sub), style = MaterialTheme.typography.bodyMedium)
-                        BigPillButton(stringResource(R.string.detail_route_allow), { d.consentId?.let { consent.launch(it) } })
-                    }
                 }
             }
         }

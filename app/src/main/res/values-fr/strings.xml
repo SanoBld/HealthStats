@@ -297,4 +297,25 @@ La dérive cardiaque compare la 2e moitié de la séance à la 1re. Moins de 5 %
     <string name="p_1y">1 an</string>
     <string name="p_all">Tout</string>
     <string name="p_custom">Dates</string>
+
+    <!-- Résumé style Apple Santé -->
+    <string name="home_stamp_today">Aujourd\'hui</string>
+    <string name="home_highlights">Faits marquants</string>
+    <string name="sleep_score">Score de sommeil</string>
+    <string name="sleep_score_excellent">Excellent</string>
+    <string name="sleep_score_good">Bon</string>
+    <string name="sleep_score_ok">Moyen</string>
+    <string name="sleep_score_low">Faible</string>
+    <string name="sleep_pts_duration">Durée</string>
+    <string name="sleep_pts_bedtime">Heure du coucher</string>
+    <string name="sleep_pts_interruptions">Interruptions</string>
+    <string name="sleep_asleep">Endormi</string>
+    <string name="hl_bed_earlier">Hier soir, vous vous êtes couché %1$d min plus tôt que votre heure moyenne.</string>
+    <string name="hl_bed_later">Hier soir, vous vous êtes couché %1$d min plus tard que votre heure moyenne.</string>
+    <string name="hl_rhr_lower">Votre fréquence cardiaque au repos est inférieure de %1$d bpm à votre moyenne sur 30 jours.</string>
+    <string name="hl_rhr_higher">Votre fréquence cardiaque au repos est supérieure de %1$d bpm à votre moyenne sur 30 jours.</string>
+    <string name="hl_steps_more">Hier, vous avez marché %1$d %% de plus que votre moyenne des 7 jours précédents.</string>
+    <string name="hl_steps_less">Hier, vous avez marché %1$d %% de moins que votre moyenne des 7 jours précédents.</string>
+    <string name="sleep_score_expl">Estimé à partir de trois éléments : la durée (50 points, objectif 7h30), la régularité de l\'heure du coucher par rapport à vos dernières nuits (30 points) et les interruptions (20 points). C\'est une estimation calculée sur votre téléphone, pas une mesure médicale. Elle nécessite les phases de sommeil et au moins 3 nuits précédentes.</string>
+    <string name="hs_highlights">Faits marquants</string>
 </resources>

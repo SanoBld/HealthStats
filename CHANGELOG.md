@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Fix: crash in the workout detail screen linked to the map. The map now lives above the list (one stable MapView for the whole screen, never destroyed by scrolling), the position marker is drawn by hand instead of osmdroid's `Marker`, layout / measure / scroll of the map are protected, and late callbacks check that the view is still alive. Impossible heart rate values (sensor glitches) are ignored.
+- Home redone in the spirit of Apple Health, with the Material You theme: neutral tonal cards with a colored label and the time of the data, big numbers, tiny charts (7-day bars, trend lines), activity ring.
+- New estimated sleep score (duration /50, bedtime /30, interruptions /20) with ring and breakdown, shown on the sleep card.
+- New "Highlights" section on Home (bedtime, resting heart rate and steps compared with your usual); it can be hidden in Settings > Home.
+
 ## 1.7.1
 - App icon missing from the app drawer: the launcher entry is now a dedicated activity-alias (`.LauncherEntry`) and the icons are PNG (adaptive layers + legacy icons for every density) instead of vectors.
 

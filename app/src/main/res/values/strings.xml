@@ -298,4 +298,25 @@ Heart drift compares the second half of the workout to the first. Under 5 % mean
     <string name="p_1y">1 y</string>
     <string name="p_all">All</string>
     <string name="p_custom">Dates</string>
+
+    <!-- Apple Health style summary -->
+    <string name="home_stamp_today">Today</string>
+    <string name="home_highlights">Highlights</string>
+    <string name="sleep_score">Sleep score</string>
+    <string name="sleep_score_excellent">Excellent</string>
+    <string name="sleep_score_good">Good</string>
+    <string name="sleep_score_ok">Fair</string>
+    <string name="sleep_score_low">Low</string>
+    <string name="sleep_pts_duration">Duration</string>
+    <string name="sleep_pts_bedtime">Bedtime</string>
+    <string name="sleep_pts_interruptions">Interruptions</string>
+    <string name="sleep_asleep">Asleep</string>
+    <string name="hl_bed_earlier">Last night you went to bed %1$d min earlier than your average bedtime.</string>
+    <string name="hl_bed_later">Last night you went to bed %1$d min later than your average bedtime.</string>
+    <string name="hl_rhr_lower">Your resting heart rate is %1$d bpm lower than your 30-day average.</string>
+    <string name="hl_rhr_higher">Your resting heart rate is %1$d bpm higher than your 30-day average.</string>
+    <string name="hl_steps_more">Yesterday you walked %1$d %% more than your average of the 7 days before.</string>
+    <string name="hl_steps_less">Yesterday you walked %1$d %% less than your average of the 7 days before.</string>
+    <string name="sleep_score_expl">Estimated from three parts: duration (50 points, goal 7h30), regularity of your bedtime compared with your last nights (30 points) and interruptions (20 points). It is an estimate computed on your phone, not a medical measure. It needs sleep stages and at least 3 earlier nights.</string>
+    <string name="hs_highlights">Highlights</string>
 </resources>

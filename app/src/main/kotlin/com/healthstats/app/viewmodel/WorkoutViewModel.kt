@@ -98,10 +98,11 @@ class WorkoutViewModel(private val c: AppContainer, private val id: String) : Vi
     }
 
     private suspend fun loadHeartRate(w: Workout, s: AppSettings) {
-        val samples = c.repository.heartRate(w)
+        // Drop impossible values (sensor glitches, 0 or 65535): they would stretch the histogram and the zones
+        val samples = c.repository.heartRate(w).filter { it.value.isFinite() && it.value in 30.0..250.0 }
         if (samples.size < 2) return
         val observedMax = samples.maxOf { it.value }.toInt()
-        val maxHr = maxHrFor(ageYears(s.birthDate)).let { if (it > 0) it else maxOf(observedMax, 160) }
+        val maxHr = maxHrFor(ageYears(s.birthDate)).let { if (it >= 100) it else maxOf(observedMax, 160) }
         val zones = LongArray(5)
         for (i in samples.indices) {
             val next = samples.getOrNull(i + 1)?.time ?: (samples[i].time + 5_000)

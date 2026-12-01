@@ -125,6 +125,7 @@ fun HomeScreen(
                 if ("sleep" !in hidden) item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(DetailKind.Sleep) } }
                 if ("heart" !in hidden) item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(DetailKind.RestingHr) } }
                 if ("body" !in hidden) item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) DetailKind.Weight else DetailKind.Vo2) } }
+                if ("highlights" !in hidden) item { HighlightsSection(m, health.days, today, Modifier.appear(5)) }
 
                 val recent = health.workouts.take(3)
                 if (recent.isNotEmpty() && "recent" !in hidden) {
