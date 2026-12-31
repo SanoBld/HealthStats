@@ -7,7 +7,9 @@ plugins {
 }
 
 // Values given by CI: -PappVersion=1.2.3 -PappBuild=42
-val appVersion = providers.gradleProperty("appVersion").getOrElse("1.0.0")
+val appVersion = providers.gradleProperty("appVersion").getOrElse(
+    rootProject.file("version.properties").readLines().first { it.startsWith("VERSION_NAME=") }.substringAfter('=').trim(),
+)
 val appBuild = providers.gradleProperty("appBuild").map { it.toInt() }.getOrElse(1)
 
 android {
@@ -22,6 +24,7 @@ android {
         targetSdk = 35
         versionCode = appBuild
         versionName = appVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Same key on every build, so a new APK installs over the old one.
@@ -101,8 +104,19 @@ dependencies {
     implementation(libs.androidx.health.connect)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.osmdroid)
     implementation(libs.material.kolor)
 
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.graphics.shapes)
+
+    // Watches for leaked screens in debug builds; the device tests fail on a leak
+    debugImplementation(libs.leakcanary.watcher)
+
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.leakcanary.instrumentation)
 }

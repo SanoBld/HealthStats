@@ -73,6 +73,7 @@ data class BodyMetrics(
     val spo2: List<TimedValue> = emptyList(),     // %
     val vo2: List<TimedValue> = emptyList(),      // ml/min/kg
     val hrDays: List<HrDay> = emptyList(),
+    val extra: Map<String, List<DayPoint>> = emptyMap(), // every other metric, by id
 )
 
 enum class HcStatus { Available, UpdateRequired, Unavailable }

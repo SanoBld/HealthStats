@@ -1,0 +1,64 @@
+name: Build APK
+
+# Used by release.yml, and on its own for every push to main and every pull request.
+# One Gradle run builds the universal APK and one APK per processor.
+# The in-app updater looks for these file names: do not rename them.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version to build (e.g. 2.0.0). Empty = dev build'
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build. Empty = dev build'
+        type: string
+        default: ''
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.2'
+
+      - name: Unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Build release APKs
+        env:
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$IN_VERSION" ]; then
+            # The build number grows with the version, so that Android accepts every update
+            IFS=. read -r major minor patch <<< "${IN_VERSION%%-*}"
+            code=$((10#${major:-0} * 10000 + 10#${minor:-0} * 100 + 10#${patch:-0}))
+            gradle assembleRelease --no-daemon -PappVersion="$IN_VERSION" -PappBuild="$code"
+          else
+            gradle assembleRelease --no-daemon -PappVersion="0.0.0-dev.$GITHUB_RUN_NUMBER" -PappBuild="$GITHUB_RUN_NUMBER"
+          fi
+          for abi in universal arm64-v8a armeabi-v7a x86_64; do
+            test -f "app/build/outputs/apk/release/app-$abi-release.apk"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

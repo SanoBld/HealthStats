@@ -1,5 +1,21 @@
 package com.healthstats.app.ui.screens.detail
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntSize
+import com.healthstats.app.data.model.RoutePoint
+import com.healthstats.app.ui.m3.MapCamera
+import com.healthstats.app.ui.m3.TileMap
+import com.healthstats.app.ui.share.ShareSheet
+import com.healthstats.app.util.thin
+import kotlin.math.abs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +70,6 @@ import com.healthstats.app.ui.components.LocalChartThemed
 import com.healthstats.app.ui.components.BigPillButton
 import com.healthstats.app.ui.components.ExplainedCard
 import com.healthstats.app.ui.components.LineChart
-import com.healthstats.app.ui.components.RouteMap
 import com.healthstats.app.ui.components.SectionTitle
 import com.healthstats.app.ui.components.SkeletonBox
 import com.healthstats.app.ui.components.SportBadge
@@ -112,26 +127,38 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
     val lMax = stringResource(R.string.detail_hr_max)
     val lMin = stringResource(R.string.detail_hr_min)
 
-    AppScreen(workout?.sport?.name ?: "", onBack = onBack) { inner ->
-    Column(Modifier.padding(inner)) {
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    if (sharing && workout != null) ShareSheet(workout, d.route, onDismiss = { sharing = false })
+
+    AppScreen(
+        workout?.sport?.name ?: "",
+        onBack = onBack,
+        actionCount = 1,
+        actions = {
+            if (workout != null) FilledTonalIconButton(onClick = { sharing = true }, modifier = Modifier.testTag("share")) {
+                Icon(Icons.Rounded.Share, stringResource(R.string.share))
+            }
+        },
+    ) { inner ->
+    Row(Modifier.padding(inner)) {
+    // Landscape and tablets: the map takes the left half, the charts scroll on the right
+    if (wide && d.route.size >= 2) {
+        val marker = workout?.let { wk -> cursor?.let { pointAt(d.route, wk.start, wk.end, it) } }
+        RouteCard(d.route, marker, lineColor, Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, top = 4.dp, bottom = bottom + 12.dp))
+    }
+    Column(Modifier.weight(1f)) {
     // The map lives OUTSIDE the lazy list, pinned above it: one stable MapView for as long as the screen is open.
-    // Inside a lazy item it was destroyed and rebuilt every time it scrolled off screen, which crashed osmdroid.
+    // It stays in place while the charts scroll, and follows the chart cursor.
     // It still follows the chart cursor.
     when {
         d.routeLoading -> SkeletonBox(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
                 .height(220.dp).clip(RoundedCornerShape(28.dp)),
         )
-        d.route.isNotEmpty() -> {
+        d.route.size >= 2 && !wide -> {
             val marker = workout?.let { wk -> cursor?.let { pointAt(d.route, wk.start, wk.end, it) } }
-            RouteMap(
-                points = d.route,
-                marker = marker,
-                lineColor = lineColor.toArgb(),
-                dark = isDarkFor(settings.theme),
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp)
-                    .height(220.dp).clip(RoundedCornerShape(28.dp)),
-            )
+            RouteCard(d.route, marker, lineColor, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp).height(240.dp))
         }
         d.consentId != null -> Card(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 10.dp),
@@ -145,7 +172,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
         }
     }
     LazyColumn(
-        Modifier.weight(1f),
+        Modifier.weight(1f).testTag("detail_list"),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -263,7 +290,7 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
                     explanation = stringResource(R.string.detail_effort_expl),
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile(stringResource(R.string.detail_effort), "${d.effort} · " + stringResource(level), Modifier.weight(1f))
+                        StatTile(stringResource(level), "${d.effort}", Modifier.weight(1f))
                         StatTile(stringResource(R.string.detail_intensity), "${d.intensityPct} %", Modifier.weight(1f))
                         d.driftPct?.let {
                             StatTile(stringResource(R.string.detail_drift), String.format(java.util.Locale.getDefault(), "%+.1f %%", it), Modifier.weight(1f))
@@ -332,6 +359,17 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
             }
         }
 
+        if (d.cadence.size >= 2) {
+            item {
+                val xs = remember(d.cadence, workout.id) { xsOf(d.cadence) }
+                val ys = remember(d.cadence) { d.cadence.map { it.value.toFloat() } }
+                ExplainedCard(
+                    title = stringResource(R.string.detail_cadence),
+                    explanation = stringResource(R.string.detail_cadence_expl),
+                ) { LineChart(xs, ys, powerColor, cursor, { cursor = it }, yLabel = { "${it.toInt()} /min" }, xLabel = { f -> fmtDuration((f * workout.durationSec).toLong()) }) }
+            }
+        }
+
         // 8) Kilometer splits
         if (splits.isNotEmpty() && (foot || workout.type in BikeSports)) {
             item {
@@ -376,4 +414,35 @@ fun WorkoutDetailScreen(id: String, settings: AppSettings, onBack: () -> Unit) {
     }
     }
     }
+    }
+}
+
+/** The route on the LastStats map (OpenStreetMap drawn in the theme colours), fitted to the screen. */
+@Composable
+private fun RouteCard(route: List<RoutePoint>, marker: RoutePoint?, color: Color, modifier: Modifier) {
+    val points = remember(route) {
+        thin(route, 1500)
+            .filter { it.lat.isFinite() && it.lng.isFinite() && abs(it.lat) <= 85.0 && abs(it.lng) <= 180.0 }
+            .map { it.lat to it.lng }
+    }
+    if (points.size < 2) return
+    val camera = remember(points) { MapCamera(points.first().first, points.first().second, 14f) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    // Fit again when the card changes size (rotation), unless the person moved the map
+    LaunchedEffect(points, size) {
+        if (size != IntSize.Zero && !camera.moved) {
+            withFrameNanos { }
+            camera.fit(points)
+        }
+    }
+    TileMap(
+        camera = camera,
+        pins = emptyList(),
+        modifier = modifier.onSizeChanged { size = it }.testTag("route_map"),
+        onHome = { camera.fit(points) },
+        inScroll = false,
+        route = points,
+        routeColor = color,
+        marker = marker?.let { it.lat to it.lng },
+    )
 }

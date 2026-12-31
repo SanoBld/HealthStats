@@ -43,6 +43,7 @@ data class DetailState(
     val driftPct: Double? = null,                     // 2nd half vs 1st half
     val speed: List<TimedValue> = emptyList(),        // km/h, thinned
     val power: List<TimedValue> = emptyList(),        // watts, thinned
+    val cadence: List<TimedValue> = emptyList(),      // steps or pedal turns per minute, thinned
 )
 
 /** Loads the route and the heart rate of one workout. */
@@ -144,10 +145,12 @@ class WorkoutViewModel(private val c: AppContainer, private val id: String) : Vi
     private suspend fun loadSpeedPower(w: Workout) {
         val sp = c.repository.speed(w)
         val pw = c.repository.power(w)
+        val cad = c.repository.cadence(w, bike = w.type == 8 || w.type == 9)
         _detail.update {
             it.copy(
                 speed = if (sp.size >= 2) downsample(sp, 240) else emptyList(),
                 power = if (pw.size >= 2) downsample(pw, 240) else emptyList(),
+                cadence = if (cad.size >= 2) downsample(cad, 240) else emptyList(),
             )
         }
     }

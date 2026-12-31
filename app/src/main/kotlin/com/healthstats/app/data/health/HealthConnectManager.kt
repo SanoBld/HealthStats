@@ -4,6 +4,13 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.MenstruationFlowRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -27,6 +34,9 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.aggregate.AggregationResult
 import com.healthstats.app.data.model.DayStat
+import com.healthstats.app.data.model.DayPoint
+import com.healthstats.app.data.model.Metric
+import com.healthstats.app.data.model.byDay
 import com.healthstats.app.data.model.HcStatus
 import com.healthstats.app.data.model.BodyMetrics
 import com.healthstats.app.data.model.HrDay
@@ -46,6 +56,21 @@ import java.time.ZoneId
 import kotlin.reflect.KClass
 
 /** The only place that talks to Health Connect. Returns plain app models. */
+/** Daily totals read, and the days (epoch) that could not be read. */
+class DailyRead(val days: List<DayStat>, val failed: List<LongRange>)
+
+/** What [HealthConnectManager.metrics] read. A null part was not read: keep the saved one. */
+class BodyRead(
+    val sleep: List<SleepNight>?,
+    val restingHr: List<TimedValue>?,
+    val weight: List<TimedValue>?,
+    val hrv: List<TimedValue>?,
+    val spo2: List<TimedValue>?,
+    val vo2: List<TimedValue>?,
+    val hrDays: List<HrDay>?,
+    val extra: Map<String, List<DayPoint>>,
+)
+
 class HealthConnectManager(private val ctx: Context) {
 
     private val client by lazy { HealthConnectClient.getOrCreate(ctx) }
@@ -64,6 +89,8 @@ class HealthConnectManager(private val ctx: Context) {
         HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HcStatus.UpdateRequired
         else -> HcStatus.Unavailable
     }
+
+    suspend fun allGranted(): Set<String> = client.permissionController.getGrantedPermissions()
 
     suspend fun granted(): Set<String> =
         client.permissionController.getGrantedPermissions().filter { it in HealthPermissions.ALL }.toSet()
@@ -93,6 +120,11 @@ class HealthConnectManager(private val ctx: Context) {
             firstOf(SleepSessionRecord::class, floor, now) { it.startTime.toEpochMilli() },
             firstOf(WeightRecord::class, floor, now) { it.time.toEpochMilli() },
             firstOf(HeartRateRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(NutritionRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(HydrationRecord::class, floor, now) { it.startTime.toEpochMilli() },
+            firstOf(BloodPressureRecord::class, floor, now) { it.time.toEpochMilli() },
+            firstOf(BloodGlucoseRecord::class, floor, now) { it.time.toEpochMilli() },
+            firstOf(MenstruationFlowRecord::class, floor, now) { it.time.toEpochMilli() },
         )
         return found.minOrNull() ?: (now - 365L * 86_400_000L)
     }
@@ -243,11 +275,12 @@ class HealthConnectManager(private val ctx: Context) {
     // ---- Daily totals ----
 
     /** Daily totals between two dates, read in chunks of 120 days. */
-    suspend fun daily(startMs: Long, endMs: Long, onProgress: (Float) -> Unit = {}): List<DayStat> {
+    suspend fun daily(startMs: Long, endMs: Long, onProgress: (Float) -> Unit = {}): DailyRead {
         val zone = ZoneId.systemDefault()
         val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(clampStart(startMs)), zone).toLocalDate().atStartOfDay()
         val to = LocalDateTime.ofInstant(Instant.ofEpochMilli(endMs), zone).toLocalDate().plusDays(1).atStartOfDay()
         val out = ArrayList<DayStat>()
+        val failed = ArrayList<LongRange>()
         var a = from
         var done = 0
         val chunks = (ChronoUnit.DAYS.between(from, to) / 120 + 1).toInt()
@@ -271,6 +304,7 @@ class HealthConnectManager(private val ctx: Context) {
                     )
                 }
             }
+            if (res == null) failed.add(chunkStart.toLocalDate().toEpochDay() until b.toLocalDate().toEpochDay())
             res?.forEach {
                 val active = it.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0
                 val total = it.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories ?: 0.0
@@ -287,7 +321,7 @@ class HealthConnectManager(private val ctx: Context) {
             done++
             onProgress((done.toFloat() / chunks).coerceAtMost(1f))
         }
-        return out
+        return DailyRead(out, failed)
     }
 
     // ---- Sleep, heart, body ----
@@ -351,58 +385,121 @@ class HealthConnectManager(private val ctx: Context) {
             .sortedBy { it.endMs }
     }
 
-    /** Sleep (60 days), resting heart rate, weight, HRV, oxygen, VO2 max and daily heart rate. Each part fails alone. */
-    suspend fun metrics(sinceMs: Long? = null): BodyMetrics {
+    /**
+     * Sleep, heart and body since [sinceMs] (null = everything). Each part fails alone and is then null,
+     * so that the caller keeps what it already had. Types without permission are not asked.
+     */
+    suspend fun metrics(granted: Set<String>, sinceMs: Long?): BodyRead {
         val now = System.currentTimeMillis()
-        val day = 86_400_000L
-        // A full import reads long windows, an incremental sync only the days since the last sync
-        // Full import: everything since the very first data in Health Connect
-        val start = sinceMs ?: firstDataMs()
-        val f60 = clampStart(start)
-        val f365 = f60
-        val sleep = safe { sleepNights(f60, now) } ?: emptyList()
-        val rhr = safe { records(RestingHeartRateRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.beatsPerMinute.toDouble()) } } ?: emptyList()
-        val weight = safe { records(WeightRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.weight.inKilograms) } } ?: emptyList()
-        val hrv = safe { records(HeartRateVariabilityRmssdRecord::class, f60, now) { TimedValue(it.time.toEpochMilli(), it.heartRateVariabilityMillis) } } ?: emptyList()
-        val spo2 = safe { records(OxygenSaturationRecord::class, f60, now) { TimedValue(it.time.toEpochMilli(), it.percentage.value) } } ?: emptyList()
-        val vo2 = safe { records(Vo2MaxRecord::class, f365, now) { TimedValue(it.time.toEpochMilli(), it.vo2MillilitersPerMinuteKilogram) } } ?: emptyList()
-        val hrDays = ArrayList<HrDay>()
-        run {
-            val zone = ZoneId.systemDefault()
-            val from = LocalDateTime.ofInstant(Instant.ofEpochMilli(f60), zone).toLocalDate().atStartOfDay()
-            val to = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone).toLocalDate().plusDays(1).atStartOfDay()
-            var a = from
-            while (a.isBefore(to)) {
-                val next = a.plusDays(120)
-                val b = if (next.isBefore(to)) next else to
-                val chunkStart = a
-                val res = withTimeoutOrNull(25_000) {
-                    safe {
-                        client.aggregateGroupByPeriod(
-                            AggregateGroupByPeriodRequest(
-                                metrics = setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX),
-                                timeRangeFilter = TimeRangeFilter.between(chunkStart, b),
-                                timeRangeSlicer = Period.ofDays(1),
-                            )
-                        )
-                    }
-                }
-                res?.forEach { g ->
-                    val avg = g.result[HeartRateRecord.BPM_AVG] ?: return@forEach
-                    hrDays.add(
-                        HrDay(
-                            g.startTime.toLocalDate().toEpochDay(),
-                            avg.toInt(),
-                            (g.result[HeartRateRecord.BPM_MIN] ?: 0L).toInt(),
-                            (g.result[HeartRateRecord.BPM_MAX] ?: 0L).toInt(),
+        // Start at midnight: a day is always read whole, never half old / half new
+        val zone = ZoneId.systemDefault()
+        val first = sinceMs ?: firstDataMs()
+        val start = clampStart(Instant.ofEpochMilli(first).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli())
+        fun allowed(m: Metric) = HealthPermissions.of(m) in granted
+
+        suspend fun <T> part(m: Metric, block: suspend () -> T): T? =
+            if (!allowed(m)) null else withTimeoutOrNull(90_000) { safe { block() } }
+
+        // A night that started before midnight still belongs to the day it ends
+        val sleep = part(Metric.Sleep) { sleepNights(start - 86_400_000L, now).filter { it.endMs >= start } }
+        val rhr = part(Metric.RestingHr) { records(RestingHeartRateRecord::class, start, now) { TimedValue(it.time.toEpochMilli(), it.beatsPerMinute.toDouble()) } }
+        val weight = part(Metric.Weight) { records(WeightRecord::class, start, now) { TimedValue(it.time.toEpochMilli(), it.weight.inKilograms) } }
+        val hrv = part(Metric.Hrv) { records(HeartRateVariabilityRmssdRecord::class, start, now) { TimedValue(it.time.toEpochMilli(), it.heartRateVariabilityMillis) } }
+        val spo2 = part(Metric.Spo2) { records(OxygenSaturationRecord::class, start, now) { TimedValue(it.time.toEpochMilli(), it.percentage.value) } }
+        val vo2 = part(Metric.Vo2) { records(Vo2MaxRecord::class, start, now) { TimedValue(it.time.toEpochMilli(), it.vo2MillilitersPerMinuteKilogram) } }
+        val hrDays = if (!allowed(Metric.HeartRate)) null else heartDays(start, now)
+
+        val extra = HashMap<String, List<DayPoint>>()
+        for (r in RecordReaders) part(r.metric) { dayPoints(r, start, now) }?.let { extra[r.metric.id] = it }
+        for (r in SumReaders) part(r.metric) { dayTotals(r, start, now) }?.let { extra[r.metric.id] = it }
+
+        return BodyRead(sleep, rhr, weight, hrv, spo2, vo2, hrDays, extra)
+    }
+
+    /** Daily average / min / max heart rate, or null if a part could not be read. */
+    private suspend fun heartDays(startMs: Long, endMs: Long): List<HrDay>? {
+        val out = ArrayList<HrDay>()
+        for ((a, b) in chunks(startMs, endMs)) {
+            val res = withTimeoutOrNull(25_000) {
+                safe {
+                    client.aggregateGroupByPeriod(
+                        AggregateGroupByPeriodRequest(
+                            metrics = setOf(HeartRateRecord.BPM_AVG, HeartRateRecord.BPM_MIN, HeartRateRecord.BPM_MAX),
+                            timeRangeFilter = TimeRangeFilter.between(a, b),
+                            timeRangeSlicer = Period.ofDays(1),
                         )
                     )
                 }
-                a = b
+            } ?: return null
+            res.forEach { g ->
+                val avg = g.result[HeartRateRecord.BPM_AVG] ?: return@forEach
+                out.add(
+                    HrDay(
+                        g.startTime.toLocalDate().toEpochDay(), avg.toInt(),
+                        (g.result[HeartRateRecord.BPM_MIN] ?: 0L).toInt(),
+                        (g.result[HeartRateRecord.BPM_MAX] ?: 0L).toInt(),
+                    )
+                )
             }
         }
-        return BodyMetrics(sleep, rhr, weight, hrv, spo2, vo2, hrDays)
+        return out
     }
+
+    /** Whole days between two instants, cut in pieces of 120 days (Health Connect refuses very long requests). */
+    private fun chunks(startMs: Long, endMs: Long): List<Pair<LocalDateTime, LocalDateTime>> {
+        val zone = ZoneId.systemDefault()
+        var a = LocalDateTime.ofInstant(Instant.ofEpochMilli(startMs), zone).toLocalDate().atStartOfDay()
+        val to = LocalDateTime.ofInstant(Instant.ofEpochMilli(endMs), zone).toLocalDate().plusDays(1).atStartOfDay()
+        val out = ArrayList<Pair<LocalDateTime, LocalDateTime>>()
+        while (a.isBefore(to)) {
+            val next = a.plusDays(120)
+            val b = if (next.isBefore(to)) next else to
+            out.add(a to b)
+            a = b
+        }
+        return out
+    }
+
+    private suspend fun <T : Record> dayPoints(r: RecordReader<T>, fromMs: Long, toMs: Long): List<DayPoint> {
+        val zone = ZoneId.systemDefault()
+        val readings = ArrayList<Reading>()
+        var token: String? = null
+        do {
+            val res = client.readRecords(
+                ReadRecordsRequest(recordType = r.type, timeRangeFilter = range(fromMs, toMs), pageSize = 1000, pageToken = token)
+            )
+            for (rec in res.records) readings.addAll(r.extract(rec))
+            token = res.pageToken
+        } while (!token.isNullOrEmpty())
+        val pressure = readings.groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate().toEpochDay() }
+        return byDay(readings.map { TimedValue(it.time, it.value) }, r.metric.agg, zone).map { p ->
+            val second = pressure[p.epochDay].orEmpty().map { it.value2 }
+            if (r.metric == Metric.BloodPressure && second.isNotEmpty()) p.copy(value2 = second.average()) else p
+        }
+    }
+
+    private suspend fun dayTotals(r: SumReader, fromMs: Long, toMs: Long): List<DayPoint> {
+        val out = ArrayList<DayPoint>()
+        for ((a, b) in chunks(fromMs, toMs)) {
+            client.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(
+                    metrics = setOf(r.aggregate),
+                    timeRangeFilter = TimeRangeFilter.between(a, b),
+                    timeRangeSlicer = Period.ofDays(1),
+                )
+            ).forEach { g ->
+                val v = r.value(g.result) ?: return@forEach
+                if (v > 0) out.add(DayPoint(g.startTime.toLocalDate().toEpochDay(), v))
+            }
+        }
+        return out
+    }
+
+    // ---- Cadence during a workout ----
+
+    suspend fun cadence(startMs: Long, endMs: Long, source: String, bike: Boolean): List<TimedValue> =
+        if (bike) series(CyclingPedalingCadenceRecord::class, startMs, endMs, source) { cadenceOf(it) }
+        else series(StepsCadenceRecord::class, startMs, endMs, source) { cadenceOf(it) }
 
     /** Last known height in cm, or 0. */
     suspend fun heightCm(): Int = safe {

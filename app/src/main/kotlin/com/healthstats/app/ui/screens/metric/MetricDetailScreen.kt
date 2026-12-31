@@ -1,5 +1,6 @@
 package com.healthstats.app.ui.screens.metric
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,18 +14,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,31 +45,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.healthstats.app.R
 import com.healthstats.app.data.health.HealthState
 import com.healthstats.app.data.local.AppSettings
-import com.healthstats.app.data.model.DetailKind
-import com.healthstats.app.data.model.SleepNight
-import com.healthstats.app.data.model.TimedValue
+import com.healthstats.app.data.model.Agg
+import com.healthstats.app.data.model.Category
+import com.healthstats.app.data.model.DayPoint
+import com.healthstats.app.data.model.Metric
+import com.healthstats.app.data.model.date
+import com.healthstats.app.data.model.seriesOf
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.BarChart
-import com.healthstats.app.ui.components.ChartHeader
-import com.healthstats.app.ui.components.bucketize
-import com.healthstats.app.ui.components.rangeText
 import com.healthstats.app.ui.components.ChartColors
+import com.healthstats.app.ui.components.ChartHeader
 import com.healthstats.app.ui.components.EmptyState
 import com.healthstats.app.ui.components.ExplainedCard
 import com.healthstats.app.ui.components.LineChart
 import com.healthstats.app.ui.components.PeriodPicker
 import com.healthstats.app.ui.components.TileGrid
+import com.healthstats.app.ui.components.bucketize
 import com.healthstats.app.ui.components.rangeOf
+import com.healthstats.app.ui.components.rangeText
 import com.healthstats.app.ui.theme.groupedShape
 import com.healthstats.app.util.fmtDuration
-import com.healthstats.app.util.fmtDistance
-import com.healthstats.app.util.fmtKcal
 import com.healthstats.app.util.fmtInt
+import com.healthstats.app.util.fmtMetric
+import com.healthstats.app.util.fmtMetricNumber
+import com.healthstats.app.util.fmtPoint
 import com.healthstats.app.util.fmtTime
 import java.time.Instant
 import java.time.LocalDate
@@ -70,217 +82,182 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
-private fun fmtValue(kind: DetailKind, v: Float): String = when (kind) {
-    DetailKind.Steps -> fmtInt(v.toInt())
-    DetailKind.Sleep -> fmtDuration((v * 3600).toLong())
-    DetailKind.RestingHr -> "${v.roundToInt()} bpm"
-    DetailKind.Hrv -> "${v.roundToInt()} ms"
-    DetailKind.Weight -> String.format(Locale.getDefault(), "%.1f kg", v)
-    DetailKind.Spo2 -> String.format(Locale.getDefault(), "%.0f %%", v)
-    DetailKind.Vo2 -> String.format(Locale.getDefault(), "%.1f", v)
-}
-
-/** Averages a long list down to [n] values so the chart stays readable. */
-private fun <T> shrink(items: List<T>, n: Int, value: (T) -> Float): List<Float> {
-    if (items.size <= n) return items.map(value)
-    val size = items.size.toDouble() / n
-    return (0 until n).map { i ->
-        val from = (i * size).toInt()
-        val to = ((i + 1) * size).toInt().coerceIn(from + 1, items.size)
-        items.subList(from, to).map(value).average().toFloat()
+private fun explanationOf(m: Metric): Int = when (m) {
+    Metric.Steps -> R.string.home_steps_expl
+    Metric.Sleep -> R.string.sleep_expl
+    Metric.RestingHr, Metric.HeartRate, Metric.Hrv -> R.string.heart_expl
+    Metric.BloodPressure -> R.string.expl_pressure
+    Metric.Glucose -> R.string.expl_glucose
+    Metric.Bmi -> R.string.expl_bmi
+    else -> when (m.category) {
+        Category.Body -> R.string.body_expl
+        Category.Nutrition -> R.string.expl_nutrition
+        Category.Cycle -> R.string.expl_cycle
+        Category.Vitals -> R.string.expl_vitals
+        else -> R.string.expl_activity
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DaySheet(kind: DetailKind, date: LocalDate, health: HealthState, onDismiss: () -> Unit) {
+private fun DaySheet(metric: Metric, point: DayPoint, health: HealthState, onDismiss: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val m = health.metrics
     val sc = ChartColors.sleep()
     val dayFmt = remember { DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.getDefault()) }
-    fun onDay(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() == date
-    val lTotal = stringResource(R.string.md_total)
-    val lBed = stringResource(R.string.md_bed)
-    val lWake = stringResource(R.string.md_wake)
-    val lAvg = stringResource(R.string.charts_avg)
-    val lMin = stringResource(R.string.md_min)
-    val lMax = stringResource(R.string.md_max)
-    val lReadings = stringResource(R.string.md_readings)
-    val lDeep = stringResource(R.string.sleep_deep)
-    val lRem = stringResource(R.string.sleep_rem)
-    val lLight = stringResource(R.string.sleep_light)
-    val lAwake = stringResource(R.string.sleep_awake)
+    val date = point.date()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(dayFmt.format(date).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.headlineSmall)
-            when (kind) {
-                DetailKind.Sleep -> {
-                    val night = m.sleep.firstOrNull { onDay(it.endMs) }
-                    if (night != null) {
-                        val bedMs = night.endMs - (night.totalMin + night.awakeMin) * 60_000L
-                        TileGrid(listOf(lTotal to fmtDuration(night.totalMin * 60), lBed to fmtTime(bedMs), lWake to fmtTime(night.endMs)))
-                        val stages = listOf(lDeep to night.deepMin, lRem to night.remMin, lLight to night.lightMin, lAwake to night.awakeMin)
-                        if (stages.sumOf { it.second } > 0) {
-                            Row(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                stages.forEachIndexed { k, (_, min) ->
-                                    if (min > 0) Box(Modifier.weight(min.toFloat()).fillMaxHeight().background(sc[k]))
-                                }
+            val night = if (metric == Metric.Sleep) {
+                m.sleep.lastOrNull { Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalDate() == date }
+            } else null
+            when {
+                night != null -> {
+                    val bedMs = night.endMs - (night.totalMin + night.awakeMin) * 60_000L
+                    TileGrid(
+                        listOf(
+                            stringResource(R.string.md_total) to fmtDuration(night.totalMin * 60),
+                            stringResource(R.string.md_bed) to fmtTime(bedMs),
+                            stringResource(R.string.md_wake) to fmtTime(night.endMs),
+                        )
+                    )
+                    val stages = listOf(
+                        stringResource(R.string.sleep_deep) to night.deepMin,
+                        stringResource(R.string.sleep_rem) to night.remMin,
+                        stringResource(R.string.sleep_light) to night.lightMin,
+                        stringResource(R.string.sleep_awake) to night.awakeMin,
+                    )
+                    if (stages.sumOf { it.second } > 0) {
+                        Row(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            stages.forEachIndexed { k, (_, min) ->
+                                if (min > 0) Box(Modifier.weight(min.toFloat()).fillMaxHeight().background(sc[k]))
                             }
-                            TileGrid(stages.filter { it.second > 0 }.map { it.first to fmtDuration(it.second * 60) })
                         }
+                        TileGrid(stages.filter { it.second > 0 }.map { it.first to fmtDuration(it.second * 60) })
                     }
                 }
-                DetailKind.Steps -> {
-                    val day = health.days.firstOrNull { it.epochDay == date.toEpochDay() }
-                    if (day != null) {
-                        TileGrid(buildList {
-                            add(stringResource(R.string.detail_steps) to fmtInt(day.steps))
-                            if (day.distanceM > 0) add(stringResource(R.string.detail_distance) to fmtDistance(day.distanceM))
-                            if (day.kcal > 0) add(stringResource(R.string.detail_kcal) to fmtKcal(day.kcal))
-                        })
-                    }
-                }
-                else -> {
-                    val list = when (kind) {
-                        DetailKind.RestingHr -> m.restingHr
-                        DetailKind.Hrv -> m.hrv
-                        DetailKind.Weight -> m.weight
-                        DetailKind.Spo2 -> m.spo2
-                        else -> m.vo2
-                    }.filter { onDay(it.time) }.map { it.value.toFloat() }
-                    if (list.isNotEmpty()) {
-                        TileGrid(listOf(
-                            lAvg to fmtValue(kind, list.average().toFloat()),
-                            lMin to fmtValue(kind, list.min()),
-                            lMax to fmtValue(kind, list.max()),
-                            lReadings to list.size.toString(),
-                        ))
-                    }
-                }
+                metric.agg == Agg.Average && metric != Metric.BloodPressure && point.count >= 1 && point.max > point.min -> TileGrid(
+                    listOf(
+                        stringResource(R.string.charts_avg) to fmtMetric(metric, point.value),
+                        stringResource(R.string.md_min) to fmtMetric(metric, point.min),
+                        stringResource(R.string.md_max) to fmtMetric(metric, point.max),
+                    )
+                )
+                else -> TileGrid(listOf(stringResource(metric.label) to fmtPoint(metric, point)))
             }
         }
     }
 }
 
-/** One measurement over time: interactive chart, period (with custom dates), numbers and the list of values. */
+/** One measurement over time: interactive chart, period (with custom dates), numbers and the list of days. */
 @Composable
-fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSettings, onBack: () -> Unit) {
+fun MetricDetailScreen(
+    metric: Metric,
+    health: HealthState,
+    settings: AppSettings,
+    onFavorites: (String) -> Unit,
+    onBack: () -> Unit,
+) {
     val zone = ZoneId.systemDefault()
     val m = health.metrics
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     // One value per day, oldest first
-    val points: List<Pair<LocalDate, Float>> = remember(kind, health.days, m) {
-        fun daily(list: List<TimedValue>) = list
-            .groupBy { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() }
-            .map { (d, l) -> d to l.map { it.value }.average().toFloat() }
-            .sortedBy { it.first }
-        when (kind) {
-            DetailKind.Steps -> health.days.map { LocalDate.ofEpochDay(it.epochDay) to it.steps.toFloat() }.filter { it.second > 0 }
-            DetailKind.Sleep -> m.sleep.map { Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalDate() to it.totalMin / 60f }
-            DetailKind.RestingHr -> daily(m.restingHr)
-            DetailKind.Hrv -> daily(m.hrv)
-            DetailKind.Weight -> daily(m.weight)
-            DetailKind.Spo2 -> daily(m.spo2)
-            DetailKind.Vo2 -> daily(m.vo2)
-        }
+    val all: List<DayPoint> = remember(metric, health.days, m, health.workouts, settings.heightCm) {
+        seriesOf(metric, health.days, m, health.workouts, settings.heightCm)
     }
+    val points = remember(all) { all.map { it.date() to it.value.toFloat() } }
     var period by rememberSaveable { mutableIntStateOf(settings.chartPeriod) }
     var customStart by rememberSaveable { mutableLongStateOf(0L) }
     var customEnd by rememberSaveable { mutableLongStateOf(0L) }
     val custom = if (customStart != 0L) customStart to customEnd else null
     val range = remember(period, customStart, customEnd) { rangeOf(period, custom) }
-    val shown = remember(points, range) {
+    val shown = remember(all, range) {
         val from = range.first
-        points.filter { (d, _) -> (from == null || !d.isBefore(from)) && !d.isAfter(range.second) }
+        all.filter { (from == null || !it.date().isBefore(from)) && !it.date().isAfter(range.second) }
     }
-    var detail by remember(kind) { mutableStateOf<LocalDate?>(null) }
-    var selected by remember(range, kind) { mutableStateOf<Int?>(null) }
-    var cursor by remember(range, kind) { mutableStateOf<Float?>(null) }
+    var detail by remember(metric) { mutableStateOf<DayPoint?>(null) }
+    var selected by remember(range, metric) { mutableStateOf<Int?>(null) }
+    var cursor by remember(range, metric) { mutableStateOf<Float?>(null) }
     val dayFmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()) }
     val shortFmt = remember { DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()) }
-
-    val color = ChartColors.accent(
-        when (kind) {
-            DetailKind.Steps -> Color(0xFFFF9500)
-            DetailKind.Sleep -> Color(0xFF5E5CE6)
-            DetailKind.RestingHr -> Color(0xFFFF3B30)
-            DetailKind.Hrv -> Color(0xFFFF9500)
-            DetailKind.Weight -> Color(0xFF64D2FF)
-            DetailKind.Spo2 -> Color(0xFF64D2FF)
-            DetailKind.Vo2 -> Color(0xFF34C759)
-        }
-    )
-    val explanation = stringResource(
-        when (kind) {
-            DetailKind.Steps -> R.string.home_steps_expl
-            DetailKind.Sleep -> R.string.sleep_expl
-            DetailKind.RestingHr -> R.string.heart_expl
-            else -> R.string.body_expl
-        }
-    )
+    val color = ChartColors.accent(metric.color)
     val sc = ChartColors.sleep()
-    val lLatest = stringResource(R.string.md_latest)
-    val lAvg = stringResource(R.string.charts_avg)
-    val lMin = stringResource(R.string.md_min)
-    val lMax = stringResource(R.string.md_max)
-    val lDeep = stringResource(R.string.sleep_deep)
-    val lRem = stringResource(R.string.sleep_rem)
-    val lLight = stringResource(R.string.sleep_light)
-    val lAwake = stringResource(R.string.sleep_awake)
+    val name = stringResource(metric.label)
+    val favorites = remember(settings.favorites) { settings.favorites.split(',').filter { it.isNotEmpty() } }
+    val pinned = metric.id in favorites
+    val bars = metric.agg == Agg.Sum || metric.agg == Agg.Events
 
-    detail?.let { day -> DaySheet(kind, day, health) { detail = null } }
+    detail?.let { DaySheet(metric, it, health) { detail = null } }
 
-    AppScreen(stringResource(kind.label), onBack = onBack) { inner ->
+    AppScreen(
+        name,
+        onBack = onBack,
+        actionCount = 1,
+        actions = {
+            FilledTonalIconToggleButton(
+                checked = pinned,
+                onCheckedChange = { on -> onFavorites((if (on) favorites + metric.id else favorites - metric.id).joinToString(",")) },
+                modifier = Modifier.testTag("favorite"),
+            ) {
+                Icon(if (pinned) Icons.Rounded.Star else Icons.Rounded.StarOutline, stringResource(R.string.pin_to_summary))
+            }
+        },
+    ) { inner ->
         LazyColumn(
             Modifier.padding(inner),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottom + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            item { PeriodPicker(period, { period = it }, custom, { customStart = it.first; customEnd = it.second }) }
+            item { PeriodPicker(period, { period = it }, custom, { customStart = it.first; customEnd = it.second }, Modifier.padding(bottom = 11.dp)) }
 
             if (shown.isEmpty()) {
-                item { EmptyState(Icons.Rounded.BarChart, stringResource(R.string.charts_empty)) }
+                item { EmptyState(metric.icon, stringResource(if (all.isEmpty()) R.string.metric_never else R.string.charts_empty)) }
                 return@LazyColumn
             }
 
             item {
                 // The chart always covers the whole period (empty days stay empty), like Apple Health
-                val first = range.first ?: shown.first().first
+                val first = range.first ?: shown.first().date()
                 val last = range.second
                 val avgLabel = stringResource(R.string.charts_avg)
-                ExplainedCard(title = stringResource(kind.label), explanation = explanation) {
-                    if (kind == DetailKind.Steps || kind == DetailKind.Sleep) {
-                        val segByDay: Map<LocalDate, List<Float>>? = if (kind == DetailKind.Sleep) {
+                ExplainedCard(title = name, explanation = stringResource(explanationOf(metric)), modifier = Modifier.padding(bottom = 11.dp)) {
+                    if (bars) {
+                        val segByDay: Map<LocalDate, List<Float>>? = if (metric == Metric.Sleep) {
                             m.sleep.associate {
                                 Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalDate() to
                                     listOf(it.deepMin / 60f, it.remMin / 60f, it.lightMin / 60f)
                             }
                         } else null
-                        val bs = remember(shown, first, last, kind, m.sleep) { bucketize(points, first, last, segByDay) }
+                        val bs = remember(points, first, last, metric, m.sleep) { bucketize(points, first, last, segByDay) }
                         val sel = selected?.takeIf { it in bs.values.indices }
                         val nz = bs.values.filter { it > 0f }
-                        ChartHeader(
-                            if (sel != null) stringResource(kind.label) else avgLabel,
-                            fmtValue(kind, if (sel != null) bs.values[sel] else (if (nz.isEmpty()) 0f else nz.average().toFloat())),
-                            if (sel != null) rangeText(bs.starts[sel], bs.ends[sel]) else rangeText(first, last),
-                        )
-                        val sleepColors = if (kind == DetailKind.Sleep) listOf(sc[0], sc[1], sc[2]) else emptyList()
-                        BarChart(
-                            bs.values, bs.labels, color, selected, { selected = it }, height = 220.dp,
-                            yLabel = { fmtValue(kind, it) },
-                            segments = bs.segments, segmentColors = sleepColors,
-                        )
+                        Column {
+                            ChartHeader(
+                                if (sel != null) name else stringResource(R.string.daily_average),
+                                fmtMetric(metric, (if (sel != null) bs.values[sel] else if (nz.isEmpty()) 0f else nz.average().toFloat()).toDouble()),
+                                if (sel != null) rangeText(bs.starts[sel], bs.ends[sel]) else rangeText(first, last),
+                            )
+                            BarChart(
+                                bs.values, bs.labels, color, selected, { selected = it }, height = 220.dp,
+                                yLabel = { fmtMetricNumber(metric, it.toDouble()) },
+                                segments = bs.segments,
+                                segmentColors = if (metric == Metric.Sleep) listOf(sc[0], sc[1], sc[2]) else emptyList(),
+                            )
+                        }
                     } else {
                         // Position of each point = its date inside the whole period
-                        val span = (ChronoUnit.DAYS.between(first, last)).coerceAtLeast(1L).toFloat()
-                        val xsAll = shown.map { ChronoUnit.DAYS.between(first, it.first) / span }
-                        val ysAll = shown.map { it.second }
+                        val span = ChronoUnit.DAYS.between(first, last).coerceAtLeast(1L).toFloat()
+                        val xsAll = shown.map { ChronoUnit.DAYS.between(first, it.date()) / span }
+                        val ysAll = shown.map { it.value.toFloat() }
                         val (xs, ys) = if (ysAll.size > 200) {
                             val n = 200
                             val gs = ysAll.size.toDouble() / n
@@ -289,78 +266,55 @@ fun MetricDetailScreen(kind: DetailKind, health: HealthState, settings: AppSetti
                                 xsAll.subList(f, t).average().toFloat() to ysAll.subList(f, t).average().toFloat()
                             }.let { l -> l.map { it.first } to l.map { it.second } }
                         } else xsAll to ysAll
-                        val idx = cursor?.let { c -> xs.indices.minByOrNull { Math.abs(xs[it] - c) } }
-                        ChartHeader(
-                            if (idx != null) stringResource(kind.label) else avgLabel,
-                            fmtValue(kind, if (idx != null) ys[idx] else ysAll.average().toFloat()),
-                            if (idx != null) dayFmt.format(first.plusDays(Math.round(xs[idx] * span).toLong())) else rangeText(first, last),
-                        )
-                        if (ys.size >= 2) {
-                            LineChart(
-                                xs, ys, color, cursor, { cursor = it }, height = 220.dp,
-                                yLabel = { fmtValue(kind, it) },
-                                xLabel = { f -> shortFmt.format(first.plusDays(Math.round(f * span).toLong())) },
+                        val idx = cursor?.let { c -> xs.indices.minByOrNull { abs(xs[it] - c) } }
+                        Column {
+                            ChartHeader(
+                                if (idx != null) name else avgLabel,
+                                fmtMetric(metric, (if (idx != null) ys[idx] else ysAll.average().toFloat()).toDouble()),
+                                if (idx != null) dayFmt.format(first.plusDays((xs[idx] * span).roundToLong())) else rangeText(first, last),
                             )
-                        } else {
-                            Text(fmtValue(kind, ys.first()) + " · " + dayFmt.format(shown.first().first), style = MaterialTheme.typography.bodyMedium)
+                            if (ys.size >= 2) {
+                                LineChart(
+                                    xs, ys, color, cursor, { cursor = it }, height = 220.dp,
+                                    yLabel = { fmtMetricNumber(metric, it.toDouble()) },
+                                    xLabel = { f -> shortFmt.format(first.plusDays((f * span).roundToLong())) },
+                                )
+                            } else {
+                                Text(dayFmt.format(shown.first().date()), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                 }
             }
 
             item {
-                val v = shown.map { it.second }
+                val v = shown.map { it.value }
                 TileGrid(
-                    listOf(
-                        lLatest to fmtValue(kind, v.last()),
-                        lAvg to fmtValue(kind, v.average().toFloat()),
-                        lMin to fmtValue(kind, v.min()),
-                        lMax to fmtValue(kind, v.max()),
-                    )
+                    buildList {
+                        add(stringResource(R.string.md_latest) to fmtPoint(metric, shown.last()))
+                        add(stringResource(R.string.charts_avg) to fmtMetric(metric, v.average()))
+                        add(stringResource(R.string.md_min) to fmtMetric(metric, shown.minOf { it.min }))
+                        add(stringResource(R.string.md_max) to fmtMetric(metric, shown.maxOf { it.max }))
+                        if (bars) add(stringResource(R.string.md_total) to fmtMetric(metric, v.sum()))
+                        add(stringResource(R.string.md_days) to fmtInt(shown.size))
+                    },
+                    Modifier.padding(bottom = 11.dp),
                 )
             }
 
-            item { Text(stringResource(R.string.md_entries), style = MaterialTheme.typography.titleMedium) }
-            val rows = shown.asReversed().take(60)
-            val nightsByDay: Map<LocalDate, SleepNight> =
-                if (kind == DetailKind.Sleep) m.sleep.associateBy { Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalDate() } else emptyMap()
-            itemsIndexed(rows, key = { _, r -> r.first.toEpochDay() }) { i, (date, value) ->
+            item { Text(stringResource(R.string.md_entries), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp)) }
+            val rows = shown.asReversed().take(90)
+            itemsIndexed(rows, key = { _, r -> r.epochDay }) { i, point ->
                 val shape = groupedShape(i, rows.size)
-                val night = nightsByDay[date]
-                Card(
+                Surface(
+                    onClick = { detail = point },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    onClick = { detail = date },
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                     shape = shape,
                 ) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(dayFmt.format(date), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            Text(fmtValue(kind, value), style = MaterialTheme.typography.titleMedium)
-                        }
-                        if (night != null) {
-                            val bedMs = night.endMs - (night.totalMin + night.awakeMin) * 60_000L
-                            Text(
-                                fmtTime(bedMs) + " → " + fmtTime(night.endMs),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            val parts = listOf(night.deepMin, night.remMin, night.lightMin, night.awakeMin)
-                            if (parts.sum() > 0) {
-                                Row(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    parts.forEachIndexed { k, min ->
-                                        if (min > 0) Box(Modifier.weight(min.toFloat()).fillMaxHeight().background(sc[k]))
-                                    }
-                                }
-                                Text(
-                                    listOf(lDeep to night.deepMin, lRem to night.remMin, lLight to night.lightMin, lAwake to night.awakeMin)
-                                        .filter { it.second > 0 }
-                                        .joinToString("  ·  ") { "${it.first} ${fmtDuration(it.second * 60)}" },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayFmt.format(point.date()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(fmtPoint(metric, point), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

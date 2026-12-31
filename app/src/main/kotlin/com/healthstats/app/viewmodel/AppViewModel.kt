@@ -1,5 +1,11 @@
 package com.healthstats.app.viewmodel
 
+import android.content.Context
+import com.healthstats.app.widget.HealthWidget
+import com.healthstats.app.work.SyncWorker
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -20,7 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** One ViewModel for the whole app: settings + health data + actions. */
-class AppViewModel(private val c: AppContainer) : ViewModel() {
+class AppViewModel(private val c: AppContainer, private val app: Context) : ViewModel() {
 
     /** null until the settings file is read (the splash screen waits for this only). */
     val settings: StateFlow<AppSettings?> =
@@ -32,6 +38,15 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             c.repository.init()
             autoSync()
+        }
+        // Background work follows the two settings that need it
+        viewModelScope.launch {
+            c.settings.flow.map { it.backgroundSync || it.goalNotifications }.distinctUntilChanged()
+                .collect { SyncWorker.schedule(app, it) }
+        }
+        // The widget shows the new numbers as soon as a sync brings them
+        viewModelScope.launch {
+            c.repository.state.map { it.days }.distinctUntilChanged().drop(1).collect { HealthWidget.update(app) }
         }
     }
 
@@ -69,7 +84,7 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
     /** Result of the Android permission dialog. */
     fun onPermissions(granted: Set<String>) {
         c.repository.onPermissionsResult(granted)
-        if (HealthPermissions.EXERCISE in granted) {
+        if (granted.any { it != HealthPermissions.HISTORY }) {
             viewModelScope.launch {
                 // Pre-fill the height from Health Connect if the user did not type one
                 if ((settings.value?.heightCm ?: 0) == 0) {
@@ -102,7 +117,10 @@ class AppViewModel(private val c: AppContainer) : ViewModel() {
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { AppViewModel((this[APPLICATION_KEY] as HealthStatsApp).container) }
+            initializer {
+                val app = this[APPLICATION_KEY] as HealthStatsApp
+                AppViewModel(app.container, app)
+            }
         }
     }
 }

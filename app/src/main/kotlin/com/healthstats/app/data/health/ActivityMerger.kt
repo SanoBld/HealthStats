@@ -34,9 +34,12 @@ object ActivityMerger {
     private fun score(w: Workout) =
         (if (w.hasRoute) 4 else 0) + (if (w.distanceM > 0) 2 else 0) + (if (w.hrAvg > 0) 2 else 0) + (if (w.kcal > 0) 1 else 0)
 
-    private fun matches(group: List<Workout>, w: Workout) = group.any {
-        it.source != w.source && abs(it.start - w.start) <= WINDOW_MS && sameSport(it, w)
-    }
+    // Two activities of the same app are two real activities: they must never end up in one group,
+    // even through the copy of a third app
+    private fun matches(group: List<Workout>, w: Workout) =
+        group.none { it.source == w.source } && group.any {
+            abs(it.start - w.start) <= WINDOW_MS && sameSport(it, w)
+        }
 
     fun merge(list: List<Workout>): List<Workout> {
         val groups = ArrayList<MutableList<Workout>>()

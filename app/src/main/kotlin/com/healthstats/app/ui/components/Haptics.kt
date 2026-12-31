@@ -1,14 +1,12 @@
 package com.healthstats.app.ui.components
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
+import com.healthstats.app.core.LocalHapticsEnabled
 import androidx.compose.runtime.remember
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 
-/** Turned on or off by the "Haptic feedback" setting. */
-val LocalHapticsEnabled = compositionLocalOf { true }
 
 class Haptics(private val feedback: HapticFeedback, private val enabled: Boolean) {
     /** Switch / selected segment. */
