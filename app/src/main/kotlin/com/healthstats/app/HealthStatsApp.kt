@@ -2,7 +2,6 @@ package com.healthstats.app
 
 import android.app.Application
 import com.healthstats.app.data.AppContainer
-import org.osmdroid.config.Configuration
 import java.io.File
 
 class HealthStatsApp : Application() {
@@ -23,12 +22,5 @@ class HealthStatsApp : Application() {
             }
             previous?.uncaughtException(thread, error)
         }
-        // OpenStreetMap needs a user agent, and the map cache goes in the app cache folder (no storage permission)
-        Configuration.getInstance().apply {
-            userAgentValue = packageName
-            osmdroidBasePath = File(cacheDir, "osmdroid")
-            osmdroidTileCache = File(cacheDir, "osmdroid/tiles")
-        }
-        File(cacheDir, "osmdroid/tiles").mkdirs()
     }
 }

@@ -1,5 +1,8 @@
 package com.healthstats.app.ui.navigation
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import com.healthstats.app.data.local.SettingsStore.Keys
+import com.healthstats.app.data.model.Metric
+import com.healthstats.app.ui.screens.MainScreen
 import com.healthstats.app.ui.theme.effectsSpring
 import com.healthstats.app.ui.theme.spatialSpring
 import androidx.compose.animation.fadeIn
@@ -33,17 +40,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.DirectionsRun
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,38 +65,23 @@ import com.healthstats.app.R
 import com.healthstats.app.data.health.HealthPermissions
 import com.healthstats.app.data.local.AppSettings
 import com.healthstats.app.data.model.HcStatus
-import com.healthstats.app.ui.screens.activities.ActivitiesScreen
-import com.healthstats.app.ui.screens.charts.ChartsScreen
 import com.healthstats.app.ui.screens.detail.WorkoutDetailScreen
-import com.healthstats.app.ui.screens.home.HomeScreen
 import com.healthstats.app.ui.screens.onboarding.OnboardingScreen
 import com.healthstats.app.ui.screens.settings.SettingsScreen
 import com.healthstats.app.ui.screens.sport.SportScreen
 import com.healthstats.app.ui.screens.sync.SyncDetailsScreen
 import com.healthstats.app.ui.screens.metric.MetricDetailScreen
-import com.healthstats.app.data.model.DetailKind
 import com.healthstats.app.ui.components.LocalOpenSync
 import androidx.compose.runtime.CompositionLocalProvider
-import com.healthstats.app.ui.components.isWide
-import com.healthstats.app.ui.components.rememberHaptics
 import com.healthstats.app.ui.theme.NavMillis
 import com.healthstats.app.util.openHealthConnect
 import com.healthstats.app.util.openHealthConnectStore
 import com.healthstats.app.viewmodel.AppViewModel
 
-private class Tab(val route: String, val label: Int, val icon: ImageVector)
-
-private val Tabs = listOf(
-    Tab(Routes.Home, R.string.nav_home, Icons.Rounded.Home),
-    Tab(Routes.Activities, R.string.nav_activities, Icons.Rounded.DirectionsRun),
-    Tab(Routes.Charts, R.string.nav_charts, Icons.Rounded.BarChart),
-    Tab(Routes.Settings, R.string.nav_settings, Icons.Rounded.Settings),
-)
-
 private enum class HcDialog { Denied, Update, Unavailable }
 
 @Composable
-fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
+fun AppNavHost(vm: AppViewModel, settings: AppSettings, requestedTab: MutableState<Int?>) {
     val nav = rememberNavController()
     com.healthstats.app.ui.components.LastCrashDialog()
     val health by vm.health.collectAsStateWithLifecycle()
@@ -120,105 +103,27 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
         }
     }
 
-    val start = remember { if (settings.onboarded) Routes.Home else Routes.Onboarding }
-    val entry by nav.currentBackStackEntryAsState()
-    val route = entry?.destination?.route
-    val showBar = Tabs.any { it.route == route }
-    val wide = isWide()
-    val haptics = rememberHaptics()
+    val start = remember { if (settings.onboarded) Routes.Main else Routes.Onboarding }
 
-    CompositionLocalProvider(LocalOpenSync provides { nav.navigate(Routes.Sync) { launchSingleTop = true } }) {
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (!wide) AnimatedVisibility(
-                visible = showBar,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-            ) {
-                NavigationBar {
-                    Tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = route == tab.route,
-                            onClick = {
-                                haptics.tick()
-                                nav.navigate(tab.route) {
-                                    popUpTo(Routes.Home) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, null) },
-                            label = { Text(stringResource(tab.label)) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { inner ->
-        Row {
-        // Tablets and unfolded phones: side rail instead of the bottom bar
-        if (wide && showBar) {
-            NavigationRail {
-                Tabs.forEach { tab ->
-                    NavigationRailItem(
-                        selected = route == tab.route,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(Routes.Home) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(tab.icon, null) },
-                        label = { Text(stringResource(tab.label)) },
-                    )
-                }
-            }
-        }
+    fun go(route: String) = nav.navigate(route) { launchSingleTop = true }
+    // A launcher shortcut while a page is open: come back to the tabs first
+    LaunchedEffect(requestedTab.value) {
+        if (requestedTab.value != null && settings.onboarded) nav.popBackStack(Routes.Main, inclusive = false)
+    }
+    fun back() {
+        // A double tap on "back" must not pop the main screen too (blank window)
+        if (nav.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) nav.popBackStack()
+    }
+
+    CompositionLocalProvider(LocalOpenSync provides { go(Routes.Sync) }) {
         NavHost(
             navController = nav,
             startDestination = start,
-            modifier = Modifier.weight(1f).padding(bottom = inner.calculateBottomPadding()),
-            // Tabs slide sideways in the direction of the tab; detail pages zoom + slide in
-            enterTransition = {
-                val to = tabIndex(targetState.destination.route)
-                val from = tabIndex(initialState.destination.route)
-                when {
-                    isDeep(targetState.destination.route) ->
-                        slideInHorizontally(tween(NavMillis)) { it / 5 } + fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.94f)
-                    to >= 0 && from >= 0 -> {
-                        val dir = if (to > from) 1 else -1
-                        slideInHorizontally(tween(NavMillis)) { dir * it / 6 } + fadeIn(tween(NavMillis, delayMillis = 60))
-                    }
-                    else -> fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f)
-                }
-            },
-            exitTransition = {
-                val to = tabIndex(targetState.destination.route)
-                val from = tabIndex(initialState.destination.route)
-                when {
-                    isDeep(targetState.destination.route) -> fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.96f)
-                    to >= 0 && from >= 0 -> {
-                        val dir = if (to > from) 1 else -1
-                        slideOutHorizontally(tween(NavMillis)) { -dir * it / 6 } + fadeOut(tween(NavMillis / 2))
-                    }
-                    else -> fadeOut(tween(NavMillis / 2))
-                }
-            },
-            popEnterTransition = {
-                val to = tabIndex(targetState.destination.route)
-                val from = tabIndex(initialState.destination.route)
-                if (to >= 0 && from >= 0) {
-                    val dir = if (to > from) 1 else -1
-                    slideInHorizontally(tween(NavMillis)) { dir * it / 6 } + fadeIn(tween(NavMillis, delayMillis = 60))
-                } else fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f)
-            },
-            popExitTransition = {
-                if (isDeep(initialState.destination.route)) {
-                    slideOutHorizontally(tween(NavMillis)) { it / 5 } + fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.94f)
-                } else fadeOut(tween(NavMillis / 2))
-            },
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = { slideInHorizontally(tween(NavMillis)) { it / 5 } + fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.94f) },
+            exitTransition = { fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.96f) },
+            popEnterTransition = { fadeIn(tween(NavMillis)) + scaleIn(tween(NavMillis), 0.96f) },
+            popExitTransition = { slideOutHorizontally(tween(NavMillis)) { it / 5 } + fadeOut(tween(NavMillis / 2)) + scaleOut(tween(NavMillis), 0.94f) },
         ) {
             composable(Routes.Onboarding) {
                 OnboardingScreen(
@@ -226,47 +131,42 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                     onConnect = connect,
                     onFinish = { name, height, birth ->
                         vm.finishOnboarding(name, height, birth)
-                        nav.navigate(Routes.Home) { popUpTo(Routes.Onboarding) { inclusive = true } }
+                        nav.navigate(Routes.Main) { popUpTo(Routes.Onboarding) { inclusive = true } }
                     },
                 )
             }
-            composable(Routes.Home) {
-                HomeScreen(
+            composable(Routes.Main) {
+                MainScreen(
+                    vm = vm,
                     settings = settings,
                     health = health,
-                    onSync = { vm.sync() },
                     onConnect = connect,
-                    onOpenWorkout = { nav.navigate(Routes.detail(it)) },
-                    onOpenMetric = { nav.navigate(Routes.metric(it.name)) },
-                    onOpenActivities = {
-                        nav.navigate(Routes.Activities) {
-                            popUpTo(Routes.Home) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    requestedTab = requestedTab,
+                    onOpenWorkout = { go(Routes.detail(it)) },
+                    onOpenMetric = { go(Routes.metric(it.id)) },
+                    onOpenSport = { go(Routes.sport(it)) },
+                    onOpenSettings = { go(Routes.Settings) },
+                    onOpenSettingsCat = { go(Routes.settingsCat(it)) },
                 )
             }
-            composable(Routes.Activities) {
-                ActivitiesScreen(settings, health, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() })
+            composable(Routes.Settings) {
+                SettingsScreen(settings, health, vm, connect, null, { go(Routes.settingsCat(it)) }, { back() })
             }
-            composable(Routes.Charts) { ChartsScreen(health, settings.sportColors, { nav.navigate(Routes.detail(it)) }, { nav.navigate(Routes.sport(it)) }, { vm.sync() }, settings.chartPeriod) }
-            composable(Routes.Settings) { SettingsScreen(settings, health, vm, connect, null, { nav.navigate(Routes.settingsCat(it)) }) }
             composable(
                 Routes.SettingsCat,
                 arguments = listOf(navArgument("cat") { type = NavType.StringType }),
-            ) { e -> SettingsScreen(settings, health, vm, connect, e.arguments?.getString("cat"), {}, { nav.popBackStack() }) }
+            ) { e -> SettingsScreen(settings, health, vm, connect, e.arguments?.getString("cat"), {}, { back() }) }
             composable(
                 Routes.Metric,
-                arguments = listOf(navArgument("kind") { type = NavType.StringType }),
+                arguments = listOf(navArgument("id") { type = NavType.StringType }),
             ) { e ->
-                val kind = DetailKind.entries.firstOrNull { it.name == e.arguments?.getString("kind") } ?: DetailKind.Steps
-                MetricDetailScreen(kind, health, settings) { nav.popBackStack() }
+                val metric = Metric.of(e.arguments?.getString("id")) ?: Metric.Steps
+                MetricDetailScreen(metric, health, settings, { vm.set(Keys.FAVORITES, it) }) { back() }
             }
             composable(Routes.Sync) {
                 SyncDetailsScreen(
                     health = health,
-                    onBack = { nav.popBackStack() },
+                    onBack = { back() },
                     onSync = { vm.sync() },
                     onFullResync = { vm.fullResync() },
                     onCancel = { vm.cancelSync() },
@@ -280,8 +180,8 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                     type = e.arguments?.getInt("type") ?: 0,
                     settings = settings,
                     health = health,
-                    onBack = { nav.popBackStack() },
-                    onOpenWorkout = { nav.navigate(Routes.detail(it)) },
+                    onBack = { back() },
+                    onOpenWorkout = { go(Routes.detail(it)) },
                 )
             }
             composable(
@@ -289,11 +189,9 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
                 arguments = listOf(navArgument("id") { type = NavType.StringType }),
             ) { e ->
                 val id = e.arguments?.getString("id")
-                if (id != null) WorkoutDetailScreen(id, settings) { nav.popBackStack() }
+                if (id != null) WorkoutDetailScreen(id, settings) { back() }
             }
         }
-        }
-    }
     }
 
     hcDialog?.let { d ->
@@ -323,8 +221,3 @@ fun AppNavHost(vm: AppViewModel, settings: AppSettings) {
         )
     }
 }
-
-
-private fun tabIndex(route: String?): Int = Tabs.indexOfFirst { it.route == route }
-private fun isDeep(route: String?): Boolean =
-    route == Routes.Detail || route == Routes.SettingsCat || route == Routes.Sport || route == Routes.Sync || route == Routes.Metric

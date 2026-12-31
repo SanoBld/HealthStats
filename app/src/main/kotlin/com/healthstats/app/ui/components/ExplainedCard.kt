@@ -1,5 +1,6 @@
 package com.healthstats.app.ui.components
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,12 +80,15 @@ fun ExplainedCard(
 /** Tiles in rows of 2 on phones, 4 on wide screens. */
 @Composable
 fun TileGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) {
-    val perRow = if (isWide()) 4 else 2
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        tiles.chunked(perRow).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) }
-                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+    // By the room the grid has, not by the screen: beside the map it is half as wide
+    BoxWithConstraints(modifier) {
+        val perRow = if (maxWidth >= 520.dp) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            tiles.chunked(perRow).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) }
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }

@@ -1,58 +1,116 @@
-name: Release
+name: Release HealthStats
 
-# Push a tag like v1.0.0 (or run by hand) to publish a GitHub Release with the APK.
+# Two ways to publish a version, as in LastStats:
+#  1) Push a tag like v2.0.0 (or v2.0.0-beta for a pre-release)
+#  2) Run this workflow by hand from the Actions tab
+# Write the "## v2.0.0" section of CHANGELOG.md first: it becomes the release notes.
 on:
   push:
     tags: [ 'v*.*.*' ]
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version (e.g. 1.0.1)'
+        description: 'Version to release (e.g. 2.0.0)'
         required: true
-
-permissions:
-  contents: write
+      prerelease:
+        description: 'Mark as pre-release? (beta, rc...)'
+        type: boolean
+        default: false
 
 jobs:
-  release:
+  resolve:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      notes: ${{ steps.changelog.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.8.2'
-
-      - name: Work out version
-        id: v
+      - name: Resolve tag, version and prerelease flag
+        id: meta
         env:
           IN_VERSION: ${{ inputs.version }}
+          IN_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          if [ -n "$IN_VERSION" ]; then
-            echo "version=$IN_VERSION" >> "$GITHUB_OUTPUT"
-            echo "tag=v$IN_VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="${IN_VERSION#v}"
+            if [ "$IN_PRERELEASE" = "true" ] && [[ "$VERSION" != *-* ]]; then VERSION="$VERSION-beta"; fi
           else
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            VERSION="${GITHUB_REF_NAME#v}"
           fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a version like 2.0.0 or 2.0.0-beta."; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Build release APK
+      - name: Extract the changelog entry for this version
+        id: changelog
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          gradle assembleRelease --no-daemon \
-            -PappVersion="${{ steps.v.outputs.version }}" \
-            -PappBuild=${{ github.run_number }}
-          for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
-            cp app/build/outputs/apk/release/app-$abi-release.apk HealthStats-${{ steps.v.outputs.version }}-$abi.apk
-          done
+          NOTES=$(awk -v heading="## $TAG" '$0 == heading { found=1; next } found && /^## / { exit } found { print }' CHANGELOG.md)
+          [ -n "$NOTES" ] || NOTES="_(No changelog entry for $TAG)_"
+          { echo "notes<<CHANGELOG_EOF"; echo "$NOTES"; echo "CHANGELOG_EOF"; } >> "$GITHUB_OUTPUT"
 
-      - uses: softprops/action-gh-release@v2
+  android:
+    needs: resolve
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-android.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+
+  publish-release:
+    needs: [ resolve, android ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ steps.v.outputs.tag }}
+          name: android-apks
+          path: release-assets
+
+      - name: Create the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.resolve.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: HealthStats ${{ needs.resolve.outputs.tag }}
+          files: release-assets/*.apk
           generate_release_notes: true
-          prerelease: ${{ contains(steps.v.outputs.version, '-') }}
-          files: HealthStats-${{ steps.v.outputs.version }}-*.apk
+          prerelease: ${{ needs.resolve.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.resolve.outputs.prerelease == 'false' }}
+          body: |
+            ## HealthStats ${{ needs.resolve.outputs.tag }}
+
+            ${{ needs.resolve.outputs.notes }}
+
+            ### Android
+            | File | Use case |
+            |------|----------|
+            | `app-universal-release.apk` | Works on any phone (biggest file) |
+            | `app-arm64-v8a-release.apk` | Most modern phones (2018+) |
+            | `app-armeabi-v7a-release.apk` | Older 32-bit phones |
+            | `app-x86_64-release.apk` | Emulators / x86 tablets |
+
+      # Local and branch builds then report the released version too
+      - name: Keep version.properties in step
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          git fetch origin main && git checkout main
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=$VERSION/" version.properties
+          git diff --quiet -- version.properties && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: bump version to $VERSION [skip ci]"
+          git push origin HEAD:main

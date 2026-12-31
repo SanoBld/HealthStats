@@ -1,0 +1,31 @@
+# Keeps version.properties in step with the newest "## v..." heading of CHANGELOG.md.
+name: Sync app version
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'CHANGELOG.md' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update version.properties from CHANGELOG.md
+        run: |
+          VER=$(grep -m1 -E '^## v[0-9]' CHANGELOG.md | tr -d '\r' | sed -E 's/^## v//; s/[[:space:]].*$//')
+          [ -n "$VER" ] || exit 0
+          sed -i "s/^VERSION_NAME=.*/VERSION_NAME=$VER/" version.properties
+
+      - name: Commit if changed
+        run: |
+          git diff --quiet -- version.properties && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: sync app version with changelog [skip ci]"
+          git push

@@ -1,5 +1,15 @@
 package com.healthstats.app.ui.screens.home
 
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.healthstats.app.ui.share.DayShareSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +24,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.healthstats.app.R
 import com.healthstats.app.data.health.HealthState
 import com.healthstats.app.data.local.AppSettings
-import com.healthstats.app.data.model.DetailKind
+import com.healthstats.app.data.model.Metric
 import com.healthstats.app.ui.components.AppScreen
 import com.healthstats.app.ui.components.BigPillButton
 import com.healthstats.app.ui.components.EmptyState
@@ -50,7 +64,8 @@ fun HomeScreen(
     onConnect: () -> Unit,
     onOpenWorkout: (String) -> Unit,
     onOpenActivities: () -> Unit,
-    onOpenMetric: (DetailKind) -> Unit = {},
+    onOpenMetric: (Metric) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val today = LocalDate.now()
     val hidden = remember(settings.homeHidden) { settings.homeHidden.split(',').filter { it.isNotEmpty() }.toSet() }
@@ -68,13 +83,24 @@ fun HomeScreen(
     val weekDays = remember(weekWorkouts) { weekWorkouts.map { Instant.ofEpochMilli(it.start).atZone(zone).toLocalDate() }.toSet() }
     val syncLabel = syncText(health)
 
-    AppScreen(title, actions = { SyncAction(health, full, onSync) }) { inner ->
+    var sharingDay by rememberSaveable { mutableStateOf(false) }
+    if (sharingDay) DayShareSheet(health, today) { sharingDay = false }
+
+    AppScreen(
+        title,
+        actions = {
+            SyncAction(health, full, onSync)
+            IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("open_settings")) {
+                Icon(Icons.Rounded.Settings, stringResource(R.string.nav_settings))
+            }
+        },
+    ) { inner ->
         if (full) {
             FullLoader(health.progress, syncLabel, Modifier.padding(inner))
             return@AppScreen
         }
         LazyColumn(
-            Modifier.padding(inner),
+            Modifier.padding(inner).testTag("home_list"),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -114,7 +140,17 @@ fun HomeScreen(
             }
 
             if (health.permitted) {
-                if ("steps" !in hidden) item { StepsCard(settings, health.days, today, Modifier.appear(0)) { onOpenMetric(DetailKind.Steps) } }
+                if ("rings" !in hidden) item { RingsCard(settings, health, today, Modifier.appear(0)) { onOpenMetric(it) } }
+                if (hasData) item {
+                    FilledTonalButton(onClick = { sharingDay = true }, Modifier.fillMaxWidth().height(52.dp).testTag("share_day")) {
+                        Icon(Icons.Rounded.Share, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.share_day))
+                    }
+                }
+                if ("trends" !in hidden) item { TrendsCard(health, today, Modifier.appear(1)) { onOpenMetric(it) } }
+                if ("favorites" !in hidden) item { FavoritesSection(settings, health, Modifier.appear(1)) { onOpenMetric(it) } }
+                if ("steps" !in hidden) item { StepsCard(settings, health.days, today, Modifier.appear(0)) { onOpenMetric(Metric.Steps) } }
                 if ("week" !in hidden) item {
                     WeekCard(
                         weekDays, weekWorkouts.size, settings.weeklyGoal,
@@ -122,9 +158,9 @@ fun HomeScreen(
                         today, Modifier.appear(1),
                     )
                 }
-                if ("sleep" !in hidden) item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(DetailKind.Sleep) } }
-                if ("heart" !in hidden) item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(DetailKind.RestingHr) } }
-                if ("body" !in hidden) item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) DetailKind.Weight else DetailKind.Vo2) } }
+                if ("sleep" !in hidden) item { SleepCard(m, Modifier.appear(2)) { onOpenMetric(Metric.Sleep) } }
+                if ("heart" !in hidden) item { HeartCard(m, today, Modifier.appear(3)) { onOpenMetric(if (m.restingHr.size >= 2) Metric.RestingHr else Metric.HeartRate) } }
+                if ("body" !in hidden) item { BodyCard(m, Modifier.appear(4)) { onOpenMetric(if (m.weight.isNotEmpty()) Metric.Weight else if (m.vo2.isNotEmpty()) Metric.Vo2 else Metric.Spo2) } }
                 if ("highlights" !in hidden) item { HighlightsSection(m, health.days, today, Modifier.appear(5)) }
 
                 val recent = health.workouts.take(3)

@@ -64,6 +64,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.healthstats.app.ui.m3.PageScaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -105,39 +113,51 @@ fun Modifier.appear(index: Int): Modifier {
     }
 }
 
-/** Standard page: a compact top bar (title left, optional back button and actions) and centered content. */
+/**
+ * Standard page, in the LastStats style: the title in the accent colour. A pushed page has its back button and
+ * actions glued on the left (PageScaffold); a tab has its actions on the right. Content is centred on wide screens.
+ */
 @Composable
 fun AppScreen(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    actionCount: Int = 0,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    Scaffold(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.strongHeadlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
-        content = { inner ->
-            // On wide screens the content is centered and at most 720 dp wide
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) { content(inner) }
-            }
-        },
-    )
+    val body: @Composable (PaddingValues) -> Unit = { inner ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) { content(inner) }
+        }
+    }
+    val side = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    if (onBack != null) {
+        PageScaffold(title, onBack, modifier.windowInsetsPadding(side), actions, actionCount, content = body)
+    } else {
+        val scheme = MaterialTheme.colorScheme
+        val behavior = TopAppBarDefaults.pinnedScrollBehavior()
+        Scaffold(
+            modifier = modifier.windowInsetsPadding(side).nestedScroll(behavior.nestedScrollConnection),
+            containerColor = scheme.surface,
+            contentWindowInsets = WindowInsets(0),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(title, style = MaterialTheme.typography.strongHeadlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    },
+                    actions = actions,
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = scheme.surface,
+                        scrolledContainerColor = scheme.surfaceContainer,
+                        titleContentColor = scheme.primary,
+                    ),
+                    scrollBehavior = behavior,
+                )
+            },
+            content = body,
+        )
+    }
 }
 
 /**
@@ -207,20 +227,8 @@ fun BigPillButton(
     ) { Text(text, style = MaterialTheme.typography.titleMedium) }
 }
 
-/** Switch with a check / cross in the thumb and a haptic tick (Material 3 Expressive look). */
+/** The LastStats switch (check in the thumb, haptic tick). */
 @Composable
 fun ExpressiveSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val haptics = rememberHaptics()
-    Switch(
-        checked = checked,
-        onCheckedChange = { haptics.toggle(it); onCheckedChange(it) },
-        modifier = modifier,
-        thumbContent = {
-            Icon(
-                if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize),
-            )
-        },
-    )
+    com.healthstats.app.ui.m3.ExpressiveSwitch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier)
 }
